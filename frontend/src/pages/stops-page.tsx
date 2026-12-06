@@ -1,7 +1,17 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react"
+import {
+  Fragment,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type UIEvent,
+} from "react"
 import { cn } from "cn"
 
 import {
+  DEPARTURES_NOW_CURSOR,
   fetchDepartures,
   fetchRoutesForStop,
   fetchStopsForRouteDirection,
@@ -18,7 +28,7 @@ import { TransitMap } from "@/components/transit-map"
 import { Button } from "@/components/ui/button"
 import { Input, NativeSelect } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { formatRemaining } from "@/lib/format"
+import { formatRemaining, formatWeekday } from "@/lib/format"
 import { normalizeQuery } from "@/lib/normalize"
 import { useAccount } from "@/state/account"
 import { useRoutes } from "@/state/routes"
@@ -34,14 +44,78 @@ function emptyKeyed<T>(): KeyedState<T> {
   return { key: "", items: [], error: null }
 }
 
+type DeparturesState = KeyedState<DepartureDto> & {
+  hasEarlier: boolean
+  hasLater: boolean
+}
+
+function emptyDepartures(): DeparturesState {
+  return { ...emptyKeyed<DepartureDto>(), hasEarlier: false, hasLater: false }
+}
+
+type PagingDirection = "earlier" | "later"
+
+type PagingState = {
+  key: string
+  direction: PagingDirection | null
+  error: string | null
+}
+
+/** First page shown after picking a stop. */
+const DEPARTURES_INITIAL_LIMIT = 20
+/** Departures fetched per explicit scroll past the top/bottom of the list. */
+const DEPARTURES_PAGE_SIZE = 15
+/** Distance from the bottom edge (px) that triggers loading later departures. */
+const DEPARTURES_BOTTOM_EDGE_PX = 48
+
 function formatMinutesUntil(minutesUntil: number) {
-  if (minutesUntil < 0) {
-    return `${formatRemaining(Math.abs(minutesUntil) * 60_000)} temu`
-  }
   if (minutesUntil === 0) {
     return "teraz"
   }
-  return `za ${formatRemaining(minutesUntil * 60_000)}`
+  const minutes = Math.abs(minutesUntil)
+  const days = Math.floor(minutes / 1440)
+  const text =
+    days >= 1
+      ? days === 1
+        ? "1 dzień"
+        : `${days} dni`
+      : formatRemaining(minutes * 60_000)
+  return minutesUntil < 0 ? `${text} temu` : `za ${text}`
+}
+
+function localDayKey(date: Date) {
+  const pad = (value: number) => String(value).padStart(2, "0")
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+}
+
+/** Local calendar day ("YYYY-MM-DD") of a departure. */
+function departureDay(item: DepartureDto) {
+  return item.departureAt.slice(0, 10)
+}
+
+function parseLocalDate(day: string) {
+  const [year, month, date] = day.split("-").map(Number)
+  return new Date(year, month - 1, date)
+}
+
+/** "Dziś · sobota, 6 grudnia", "Jutro · …", or just "poniedziałek, 8 grudnia". */
+function formatDayLabel(day: string) {
+  const date = parseLocalDate(day)
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  const offset = Math.round((date.getTime() - today.getTime()) / 86_400_000)
+  const label = formatWeekday(date)
+  const relative =
+    offset === 0
+      ? "Dziś"
+      : offset === 1
+        ? "Jutro"
+        : offset === -1
+          ? "Wczoraj"
+          : null
+  return relative
+    ? `${relative} · ${label}`
+    : label.charAt(0).toUpperCase() + label.slice(1)
 }
 
 function formatVehicleCount(count: number) {
@@ -76,7 +150,19 @@ export function StopsPage() {
   const [routeStopsState, setRouteStopsState] =
     useState<KeyedState<StopDto>>(emptyKeyed)
   const [departuresState, setDeparturesState] =
-    useState<KeyedState<DepartureDto>>(emptyKeyed)
+    useState<DeparturesState>(emptyDepartures)
+  const [pagingState, setPagingState] = useState<PagingState>({
+    key: "",
+    direction: null,
+    error: null,
+  })
+  const pagingControllerRef = useRef<AbortController | null>(null)
+  const departuresListRef = useRef<HTMLDivElement | null>(null)
+  const prependAnchorRef = useRef<{
+    scrollHeight: number
+    scrollTop: number
+  } | null>(null)
+  const positionedListKeyRef = useRef("")
   const [tripStopsState, setTripStopsState] =
     useState<KeyedState<TripStopDto>>(emptyKeyed)
   const [vehiclesState, setVehiclesState] =
@@ -180,12 +266,27 @@ export function StopsPage() {
     [departuresKey, departuresState]
   )
 
+  const departuresLoaded =
+    Boolean(departuresKey) && departuresState.key === departuresKey
+  const pagingDirection =
+    pagingState.key === departuresKey ? pagingState.direction : null
+  const pagingError =
+    pagingState.key === departuresKey ? pagingState.error : null
+  const firstUpcomingIndex = departures.findIndex(
+    (item) => item.minutesUntil >= 0
+  )
+  const todayKey = localDayKey(new Date())
+
+  const selectedTripKey = selectedTrip
+    ? `${selectedTrip.tripId}|${selectedTrip.serviceDate}`
+    : ""
+
   const tripStops = useMemo(
     () =>
-      selectedTrip && tripStopsState.key === selectedTrip.tripId
+      selectedTripKey && tripStopsState.key === selectedTripKey
         ? tripStopsState.items
         : [],
-    [selectedTrip, tripStopsState]
+    [selectedTripKey, tripStopsState]
   )
 
   const vehiclesKey = effectiveRouteId
@@ -202,10 +303,11 @@ export function StopsPage() {
     [vehiclesKey, vehiclesState]
   )
 
-  const vehiclesLoading = Boolean(vehiclesKey) && vehiclesState.key !== vehiclesKey
+  const vehiclesLoading =
+    Boolean(vehiclesKey) && vehiclesState.key !== vehiclesKey
 
   const tripStopsLoading =
-    Boolean(selectedTrip) && tripStopsState.key !== selectedTrip?.tripId
+    Boolean(selectedTripKey) && tripStopsState.key !== selectedTripKey
 
   const busy =
     (Boolean(selectedStopId) && stopRoutesState.key !== selectedStopId) ||
@@ -226,7 +328,7 @@ export function StopsPage() {
     (departuresKey && departuresState.key === departuresKey
       ? departuresState.error
       : null) ??
-    (selectedTrip && tripStopsState.key === selectedTrip.tripId
+    (selectedTripKey && tripStopsState.key === selectedTripKey
       ? tripStopsState.error
       : null)
 
@@ -234,9 +336,7 @@ export function StopsPage() {
     if (effectiveDirection == null) {
       return []
     }
-    return allShapes.filter(
-      (shape) => shape.directionId === effectiveDirection
-    )
+    return allShapes.filter((shape) => shape.directionId === effectiveDirection)
   }, [allShapes, effectiveDirection])
 
   const needle = normalizeQuery(query.trim())
@@ -262,7 +362,14 @@ export function StopsPage() {
       return routeStops
     }
     return stops
-  }, [activeDirection, routeStops, selectedRouteId, selectedTrip, stops, tripStops])
+  }, [
+    activeDirection,
+    routeStops,
+    selectedRouteId,
+    selectedTrip,
+    stops,
+    tripStops,
+  ])
 
   useEffect(() => {
     if (!selectedStopId) {
@@ -280,8 +387,7 @@ export function StopsPage() {
         setStopRoutesState({
           key: selectedStopId,
           items: [],
-          error:
-            err instanceof Error ? err.message : "Błąd pobierania linii",
+          error: err instanceof Error ? err.message : "Błąd pobierania linii",
         })
       })
     return () => controller.abort()
@@ -330,8 +436,7 @@ export function StopsPage() {
         setRouteStopsState({
           key: routeStopsKey,
           items: [],
-          error:
-            err instanceof Error ? err.message : "Błąd przystanków linii",
+          error: err instanceof Error ? err.message : "Błąd przystanków linii",
         })
       })
     return () => controller.abort()
@@ -344,48 +449,173 @@ export function StopsPage() {
     const controller = new AbortController()
     fetchDepartures(
       selectedStopId,
-      selectedRouteId
-        ? {
-            routeId: selectedRouteId,
-            directionId: activeDirection,
-            limit: 12,
-          }
-        : { limit: 20 },
+      {
+        routeId: selectedRouteId || undefined,
+        directionId: activeDirection,
+        limit: DEPARTURES_INITIAL_LIMIT,
+      },
       controller.signal
     )
       .then((items) => {
-        setDeparturesState({ key: departuresKey, items, error: null })
+        setDeparturesState({
+          key: departuresKey,
+          items,
+          error: null,
+          // Earlier departures today are unknown until the user asks for them.
+          hasEarlier: true,
+          hasLater: items.length >= DEPARTURES_INITIAL_LIMIT,
+        })
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) {
           return
         }
         setDeparturesState({
+          ...emptyDepartures(),
           key: departuresKey,
-          items: [],
           error:
             err instanceof Error ? err.message : "Błąd pobierania odjazdów",
         })
       })
-    return () => controller.abort()
+    return () => {
+      controller.abort()
+      // Drop any in-flight page of the previous stop/route/direction.
+      pagingControllerRef.current?.abort()
+      pagingControllerRef.current = null
+      prependAnchorRef.current = null
+    }
   }, [activeDirection, departuresKey, selectedRouteId, selectedStopId])
+
+  // Keep the viewport steady when earlier departures are prepended, and on a
+  // fresh list scroll past the "earlier" hint so the next departure is on top.
+  useLayoutEffect(() => {
+    const list = departuresListRef.current
+    if (!list) {
+      positionedListKeyRef.current = ""
+      return
+    }
+    const anchor = prependAnchorRef.current
+    if (anchor) {
+      prependAnchorRef.current = null
+      list.scrollTop =
+        anchor.scrollTop + (list.scrollHeight - anchor.scrollHeight)
+      return
+    }
+    if (positionedListKeyRef.current !== departuresKey) {
+      positionedListKeyRef.current = departuresKey
+      const now = list.querySelector<HTMLElement>("[data-departures-now]")
+      // Leave room for the sticky day header that covers the top of the list.
+      const header = list.querySelector<HTMLElement>("[data-day-header]")
+      list.scrollTop = Math.max(
+        0,
+        (now?.offsetTop ?? 0) - (header?.offsetHeight ?? 0)
+      )
+    }
+  }, [departures, departuresKey, selectedTrip])
+
+  function loadMoreDepartures(direction: PagingDirection) {
+    if (!selectedStopId || !departuresLoaded || pagingControllerRef.current) {
+      return
+    }
+    const { items, hasEarlier, hasLater } = departuresState
+    if (direction === "earlier" ? !hasEarlier : !hasLater) {
+      return
+    }
+    const key = departuresKey
+    const controller = new AbortController()
+    pagingControllerRef.current = controller
+    setPagingState({ key, direction, error: null })
+
+    fetchDepartures(
+      selectedStopId,
+      {
+        routeId: selectedRouteId || undefined,
+        directionId: activeDirection,
+        limit: DEPARTURES_PAGE_SIZE,
+        ...(direction === "earlier"
+          ? { before: items[0]?.cursor ?? DEPARTURES_NOW_CURSOR }
+          : { after: items.at(-1)?.cursor ?? DEPARTURES_NOW_CURSOR }),
+      },
+      controller.signal
+    )
+      .then((page) => {
+        const list = departuresListRef.current
+        if (direction === "earlier" && list && page.length > 0) {
+          prependAnchorRef.current = {
+            scrollHeight: list.scrollHeight,
+            scrollTop: list.scrollTop,
+          }
+        }
+        const exhausted = page.length < DEPARTURES_PAGE_SIZE
+        setDeparturesState((current) => {
+          if (current.key !== key) {
+            return current
+          }
+          const seen = new Set(current.items.map((item) => item.cursor))
+          const fresh = page.filter((item) => !seen.has(item.cursor))
+          return direction === "earlier"
+            ? {
+                ...current,
+                items: [...fresh, ...current.items],
+                hasEarlier: !exhausted,
+              }
+            : {
+                ...current,
+                items: [...current.items, ...fresh],
+                hasLater: !exhausted,
+              }
+        })
+        setPagingState({ key, direction: null, error: null })
+      })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) {
+          return
+        }
+        setPagingState({
+          key,
+          direction: null,
+          error:
+            err instanceof Error ? err.message : "Błąd pobierania odjazdów",
+        })
+      })
+      .finally(() => {
+        if (pagingControllerRef.current === controller) {
+          pagingControllerRef.current = null
+        }
+      })
+  }
+
+  function onDeparturesScroll(event: UIEvent<HTMLDivElement>) {
+    const list = event.currentTarget
+    // Earlier departures load only once the user explicitly scrolls all the
+    // way up past the hint row; later ones load just before the bottom edge.
+    if (list.scrollTop <= 0) {
+      loadMoreDepartures("earlier")
+    } else if (
+      list.scrollHeight - list.scrollTop - list.clientHeight <=
+      DEPARTURES_BOTTOM_EDGE_PX
+    ) {
+      loadMoreDepartures("later")
+    }
+  }
 
   useEffect(() => {
     if (!selectedTrip) {
       return
     }
-    const tripId = selectedTrip.tripId
+    const { tripId, serviceDate } = selectedTrip
+    const key = `${tripId}|${serviceDate}`
     const controller = new AbortController()
-    fetchTripStops(tripId, controller.signal)
+    fetchTripStops(tripId, serviceDate, controller.signal)
       .then((items) => {
-        setTripStopsState({ key: tripId, items, error: null })
+        setTripStopsState({ key, items, error: null })
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) {
           return
         }
         setTripStopsState({
-          key: tripId,
+          key,
           items: [],
           error:
             err instanceof Error
@@ -682,7 +912,11 @@ export function StopsPage() {
                       {selectedTrip.headsign || "Przebieg przejazdu"}
                     </h3>
                     <p className="text-xs text-muted-foreground tabular-nums">
-                      Odjazd {selectedTrip.departureTime} (
+                      Odjazd{" "}
+                      {departureDay(selectedTrip) !== todayKey
+                        ? `${formatDayLabel(departureDay(selectedTrip))}, `
+                        : ""}
+                      {selectedTrip.departureTime} (
                       {formatMinutesUntil(selectedTrip.minutesUntil)})
                     </p>
                   </div>
@@ -776,60 +1010,125 @@ export function StopsPage() {
                 ) : null}
               </div>
 
-              {departures.length === 0 ? (
+              {!departuresLoaded ? (
                 <p className="mt-2 text-sm text-muted-foreground">
-                  {busy
-                    ? "Pobieranie odjazdów…"
-                    : selectedRoute
-                      ? "Brak zaplanowanych odjazdów na dziś dla tego kierunku."
-                      : "Brak zaplanowanych odjazdów na dziś z tego przystanku."}
+                  {busy ? "Pobieranie odjazdów…" : null}
                 </p>
               ) : (
                 <>
                   <p className="mt-1 text-xs text-muted-foreground">
                     Kliknij odjazd, aby zobaczyć kolejne przystanki i czasy
-                    przyjazdu.
+                    przyjazdu. Przewiń w górę po wcześniejsze odjazdy, w dół po
+                    późniejsze (do 7 dni w każdą stronę).
                   </p>
-                  <ul className="mt-2 divide-y border-y">
-                    {departures.map((item) => {
-                      const isTram = item.vehicleType === "TRAM"
-                      return (
-                        <li key={`${item.tripId}-${item.departureTime}`}>
-                          <button
-                            type="button"
-                            className="flex w-full items-center justify-between gap-3 px-1.5 py-2 text-left text-sm transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                            onClick={() => setSelectedTrip(item)}
-                          >
-                            <div className="flex min-w-0 items-center gap-2.5">
-                              {!selectedRoute ? (
-                                <span
-                                  className={cn(
-                                    "inline-grid min-w-8 shrink-0 place-items-center px-1.5 py-0.5 text-xs font-medium tabular-nums",
-                                    isTram
-                                      ? "bg-tram text-primary-foreground"
-                                      : "bg-bus text-bus-foreground"
-                                  )}
+                  <div
+                    ref={departuresListRef}
+                    className="relative mt-2 max-h-[min(34rem,65svh)] overflow-y-auto overscroll-contain border-y"
+                    onScroll={onDeparturesScroll}
+                  >
+                    <DeparturesEdge
+                      position="top"
+                      loading={pagingDirection === "earlier"}
+                      hasMore={departuresState.hasEarlier}
+                      error={pagingDirection === null ? pagingError : null}
+                      onLoad={() => loadMoreDepartures("earlier")}
+                    />
+                    {departures.length === 0 ? (
+                      <p
+                        data-departures-now
+                        className="border-t px-1.5 py-3 text-sm text-muted-foreground"
+                      >
+                        {selectedRoute
+                          ? "Brak kolejnych zaplanowanych odjazdów w tym kierunku w dostępnym rozkładzie."
+                          : "Brak kolejnych zaplanowanych odjazdów z tego przystanku w dostępnym rozkładzie."}
+                      </p>
+                    ) : (
+                      <ul className="divide-y border-t">
+                        {departures.map((item, index) => {
+                          const isTram = item.vehicleType === "TRAM"
+                          const isPast = item.minutesUntil < 0
+                          const isFirstUpcoming = index === firstUpcomingIndex
+                          const showNowDivider = isFirstUpcoming && index > 0
+                          const day = departureDay(item)
+                          const startsDay =
+                            index === 0 ||
+                            departureDay(departures[index - 1]) !== day
+                          return (
+                            <Fragment key={item.cursor}>
+                              {startsDay ? (
+                                <li
+                                  data-day-header=""
+                                  className="sticky top-0 z-10 border-b bg-muted px-1.5 py-1 text-xs font-medium text-muted-foreground"
                                 >
-                                  {item.routeShortName}
-                                </span>
+                                  {formatDayLabel(day)}
+                                </li>
                               ) : null}
-                              <div className="min-w-0">
-                                <p className="truncate font-medium">
-                                  {item.headsign || "Bez kierunku"}
-                                </p>
-                                <p className="text-xs text-muted-foreground tabular-nums">
-                                  {item.departureTime}
-                                </p>
-                              </div>
-                            </div>
-                            <p className="shrink-0 font-medium tabular-nums">
-                              {formatMinutesUntil(item.minutesUntil)}
-                            </p>
-                          </button>
-                        </li>
-                      )
-                    })}
-                  </ul>
+                              <li
+                                data-departures-now={
+                                  isFirstUpcoming ? "" : undefined
+                                }
+                              >
+                                {showNowDivider ? (
+                                  <div className="flex items-center gap-2 bg-muted/60 px-1.5 py-1 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+                                    <span className="h-px flex-1 bg-border" />
+                                    Teraz
+                                    <span className="h-px flex-1 bg-border" />
+                                  </div>
+                                ) : null}
+                                <button
+                                  type="button"
+                                  className={cn(
+                                    "flex w-full items-center justify-between gap-3 px-1.5 py-2 text-left text-sm transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                                    isPast && "text-muted-foreground"
+                                  )}
+                                  onClick={() => setSelectedTrip(item)}
+                                >
+                                  <div className="flex min-w-0 items-center gap-2.5">
+                                    {!selectedRoute ? (
+                                      <span
+                                        className={cn(
+                                          "inline-grid min-w-8 shrink-0 place-items-center px-1.5 py-0.5 text-xs font-medium tabular-nums",
+                                          isTram
+                                            ? "bg-tram text-primary-foreground"
+                                            : "bg-bus text-bus-foreground",
+                                          isPast && "opacity-60"
+                                        )}
+                                      >
+                                        {item.routeShortName}
+                                      </span>
+                                    ) : null}
+                                    <div className="min-w-0">
+                                      <p className="truncate font-medium">
+                                        {item.headsign || "Bez kierunku"}
+                                      </p>
+                                      <p className="text-xs text-muted-foreground tabular-nums">
+                                        {item.departureTime}
+                                      </p>
+                                    </div>
+                                  </div>
+                                  <p
+                                    className={cn(
+                                      "shrink-0 tabular-nums",
+                                      isPast ? "text-xs" : "font-medium"
+                                    )}
+                                  >
+                                    {formatMinutesUntil(item.minutesUntil)}
+                                  </p>
+                                </button>
+                              </li>
+                            </Fragment>
+                          )
+                        })}
+                      </ul>
+                    )}
+                    <DeparturesEdge
+                      position="bottom"
+                      loading={pagingDirection === "later"}
+                      hasMore={departuresState.hasLater}
+                      error={null}
+                      onLoad={() => loadMoreDepartures("later")}
+                    />
+                  </div>
                 </>
               )}
             </div>
@@ -899,6 +1198,58 @@ export function StopsPage() {
           </div>
         ) : null}
       </section>
+    </div>
+  )
+}
+
+function DeparturesEdge({
+  position,
+  loading,
+  hasMore,
+  error,
+  onLoad,
+}: {
+  position: "top" | "bottom"
+  loading: boolean
+  hasMore: boolean
+  error: string | null
+  onLoad: () => void
+}) {
+  const isTop = position === "top"
+  return (
+    <div
+      className={cn(
+        "flex min-h-9 items-center justify-center px-1.5 py-2 text-xs text-muted-foreground",
+        !isTop && "border-t"
+      )}
+    >
+      {loading ? (
+        <span>
+          {isTop ? "Wczytywanie wcześniejszych…" : "Wczytywanie późniejszych…"}
+        </span>
+      ) : error ? (
+        <button
+          type="button"
+          className="text-destructive underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          onClick={onLoad}
+        >
+          {error} · spróbuj ponownie
+        </button>
+      ) : hasMore ? (
+        <button
+          type="button"
+          className="underline-offset-2 hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          onClick={onLoad}
+        >
+          {isTop ? "↑ Wcześniejsze odjazdy" : "↓ Późniejsze odjazdy"}
+        </button>
+      ) : (
+        <span>
+          {isTop
+            ? "Początek dostępnego rozkładu"
+            : "Koniec dostępnego rozkładu"}
+        </span>
+      )}
     </div>
   )
 }

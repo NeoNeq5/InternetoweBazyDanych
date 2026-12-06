@@ -8,19 +8,24 @@ import pl.pwr.transit.transit.entity.RouteStop;
 import pl.pwr.transit.transit.entity.RouteStopId;
 import pl.pwr.transit.transit.entity.Stop;
 
+import java.util.Collection;
 import java.util.List;
 
 public interface RouteStopRepository extends JpaRepository<RouteStop, RouteStopId> {
 
-    List<RouteStop> findByStopIdOrderByRouteIdAscDirectionIdAsc(String stopId);
+    List<RouteStop> findByStopIdInOrderByRouteIdAscDirectionIdAsc(Collection<String> stopIds);
 
-    @Query("""
-            select s
-            from RouteStop rs
-            join Stop s on s.id = rs.stopId
-            where rs.routeId = :routeId and rs.directionId = :directionId and s.active = true
-            order by rs.stopSequence asc, s.name asc
-            """)
+    /** Stops of a route direction in travel order, each replaced by its group's canonical stop. */
+    @Query(value = """
+            select c.*
+            from route_stops rs
+            join stop_groups g on g.stop_id = rs.stop_id
+            join stops c on c.stop_id = g.canonical_stop_id
+            where rs.route_id = :routeId
+              and rs.direction_id = :directionId
+              and c.is_active = true
+            order by rs.stop_sequence asc, c.stop_name asc
+            """, nativeQuery = true)
     List<Stop> findStopsByRouteAndDirection(
             @Param("routeId") String routeId,
             @Param("directionId") short directionId

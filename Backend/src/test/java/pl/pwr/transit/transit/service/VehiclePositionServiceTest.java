@@ -148,8 +148,9 @@ class VehiclePositionServiceTest {
         vehicle.setLon(17.038);
         vehicle.setUpdatedAt(Instant.parse("2026-12-06T19:00:00Z"));
 
-        when(stopRepository.existsById("stop-1")).thenReturn(true);
-        when(routeStopRepository.findByStopIdOrderByRouteIdAscDirectionIdAsc("stop-1")).thenReturn(List.of(rs));
+        when(stopRepository.findGroupMemberIds("stop-1")).thenReturn(List.of("stop-1", "stop-1-bus"));
+        when(routeStopRepository.findByStopIdInOrderByRouteIdAscDirectionIdAsc(List.of("stop-1", "stop-1-bus")))
+                .thenReturn(List.of(rs));
         when(activeVehicleRepository.findByRouteIdInOrderByLineAscMpkCourseIdAsc(Set.of("4")))
                 .thenReturn(List.of(vehicle));
 

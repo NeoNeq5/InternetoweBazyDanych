@@ -39,8 +39,10 @@ public class StopController {
             @PathVariable String stopId,
             @RequestParam(required = false) String routeId,
             @RequestParam(required = false) Short directionId,
-            @RequestParam(defaultValue = "12") int limit
+            @RequestParam(defaultValue = "12") int limit,
+            @RequestParam(required = false) String before,
+            @RequestParam(required = false) String after
     ) {
-        return transitQueryService.upcomingDepartures(stopId, routeId, directionId, limit);
+        return transitQueryService.departures(stopId, routeId, directionId, limit, before, after);
     }
 }

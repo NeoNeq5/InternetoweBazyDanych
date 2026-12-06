@@ -19,7 +19,16 @@ export type DepartureDto = {
   headsign: string
   departureTime: string
   minutesUntil: number
+  /** GTFS service day of the trip (YYYY-MM-DD); pass to `fetchTripStops`. */
+  serviceDate: string
+  /** Local departure date-time (YYYY-MM-DDTHH:mm:ss); may be the day after `serviceDate`. */
+  departureAt: string
+  /** Opaque keyset cursor; pass as `before`/`after` to page through departures. */
+  cursor: string
 }
+
+/** Cursor value that anchors a page at the current time. */
+export const DEPARTURES_NOW_CURSOR = "now"
 
 export type TripStopDto = {
   stopSequence: number
@@ -41,7 +50,9 @@ export async function fetchRoutesForStop(
     { signal }
   )
   if (!response.ok) {
-    throw new Error(`Nie udało się pobrać linii przystanku (${response.status})`)
+    throw new Error(
+      `Nie udało się pobrać linii przystanku (${response.status})`
+    )
   }
   return response.json()
 }
@@ -56,7 +67,9 @@ export async function fetchStopsForRouteDirection(
     { signal }
   )
   if (!response.ok) {
-    throw new Error(`Nie udało się pobrać przystanków linii (${response.status})`)
+    throw new Error(
+      `Nie udało się pobrać przystanków linii (${response.status})`
+    )
   }
   return response.json()
 }
@@ -67,6 +80,10 @@ export async function fetchDepartures(
     routeId?: string
     directionId?: number | null
     limit?: number
+    /** Load departures strictly before this cursor (earlier). */
+    before?: string
+    /** Load departures strictly after this cursor (later). */
+    after?: string
   },
   signal?: AbortSignal
 ): Promise<DepartureDto[]> {
@@ -78,6 +95,11 @@ export async function fetchDepartures(
     }
   }
   params.set("limit", String(options?.limit ?? (options?.routeId ? 12 : 20)))
+  if (options?.before) {
+    params.set("before", options.before)
+  } else if (options?.after) {
+    params.set("after", options.after)
+  }
 
   const response = await fetch(
     `/api/stops/${encodeURIComponent(stopId)}/departures?${params}`,
@@ -91,10 +113,12 @@ export async function fetchDepartures(
 
 export async function fetchTripStops(
   tripId: string,
+  serviceDate?: string,
   signal?: AbortSignal
 ): Promise<TripStopDto[]> {
+  const params = serviceDate ? `?${new URLSearchParams({ serviceDate })}` : ""
   const response = await fetch(
-    `/api/trips/${encodeURIComponent(tripId)}/stops`,
+    `/api/trips/${encodeURIComponent(tripId)}/stops${params}`,
     { signal }
   )
   if (!response.ok) {

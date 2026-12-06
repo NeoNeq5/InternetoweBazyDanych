@@ -184,11 +184,12 @@ public class VehiclePositionService {
             }
             vehicles = activeVehicleRepository.findByRouteIdOrderByMpkCourseIdAsc(routeId);
         } else if (hasStop) {
-            if (!stopRepository.existsById(stopId)) {
+            List<String> stopIds = stopRepository.findGroupMemberIds(stopId);
+            if (stopIds.isEmpty()) {
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Stop not found: " + stopId);
             }
             Set<String> routeIds = new LinkedHashSet<>();
-            for (RouteStop link : routeStopRepository.findByStopIdOrderByRouteIdAscDirectionIdAsc(stopId)) {
+            for (RouteStop link : routeStopRepository.findByStopIdInOrderByRouteIdAscDirectionIdAsc(stopIds)) {
                 routeIds.add(link.getRouteId());
             }
             if (routeIds.isEmpty()) {

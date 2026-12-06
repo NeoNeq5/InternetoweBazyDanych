@@ -24,20 +24,30 @@ import pl.pwr.transit.transit.web.dto.TripStopResponse;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
+import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.time.ZonedDateTime;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @Service
 public class TransitQueryService {
 
     private static final ZoneId WARSAW = ZoneId.of("Europe/Warsaw");
+    /** How many days of departures, back and forward from today, a stop's timetable can be scrolled. */
+    static final int DEPARTURE_WINDOW_DAYS = 7;
+    private static final DateTimeFormatter SQL_TIMESTAMP = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
     private static final TypeReference<List<List<Double>>> POINTS_TYPE = new TypeReference<>() {
     };
 
@@ -79,7 +89,7 @@ public class TransitQueryService {
 
     @Transactional(readOnly = true)
     public List<Stop> findActiveStops() {
-        return stopRepository.findByActiveTrueOrderByNameAsc();
+        return stopRepository.findActiveCanonicalStops();
     }
 
     @Transactional(readOnly = true)
@@ -94,8 +104,8 @@ public class TransitQueryService {
 
     @Transactional(readOnly = true)
     public List<StopRouteResponse> routesForStop(String stopId) {
-        requireStop(stopId);
-        List<RouteStop> links = routeStopRepository.findByStopIdOrderByRouteIdAscDirectionIdAsc(stopId);
+        List<String> stopIds = requireStopGroup(stopId);
+        List<RouteStop> links = routeStopRepository.findByStopIdInOrderByRouteIdAscDirectionIdAsc(stopIds);
         Map<String, List<RouteStop>> byRoute = new LinkedHashMap<>();
         for (RouteStop link : links) {
             byRoute.computeIfAbsent(link.getRouteId(), ignored -> new ArrayList<>()).add(link);
@@ -107,7 +117,12 @@ public class TransitQueryService {
             if (route == null || !route.isActive()) {
                 continue;
             }
-            List<StopRouteResponse.DirectionOption> directions = entry.getValue().stream()
+            // Merged poles may both serve a route; keep one option per direction.
+            Map<Short, RouteStop> byDirection = new LinkedHashMap<>();
+            for (RouteStop link : entry.getValue()) {
+                byDirection.putIfAbsent(link.getDirectionId(), link);
+            }
+            List<StopRouteResponse.DirectionOption> directions = byDirection.values().stream()
                     .sorted(Comparator.comparing(RouteStop::getDirectionId))
                     .map(link -> new StopRouteResponse.DirectionOption(
                             link.getDirectionId(),
@@ -135,77 +150,95 @@ public class TransitQueryService {
         if (!routeRepository.existsById(routeId)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Route not found: " + routeId);
         }
+        // Both merged poles can be on the route; list their canonical stop once.
+        Set<String> seen = new HashSet<>();
         return routeStopRepository.findStopsByRouteAndDirection(routeId, directionId).stream()
+                .filter(stop -> seen.add(stop.getId()))
                 .map(StopResponse::from)
                 .toList();
     }
 
+    /**
+     * Departures from a stop across the timetable window (today ± {@value #DEPARTURE_WINDOW_DAYS} days),
+     * paginated with an opaque keyset cursor ({@code "<localEpochSecond>:<tripId>"}).
+     * Without a cursor the page starts at "now"; {@code before} pages back in time, {@code after} forward.
+     * The special cursor value {@code "now"} anchors the page at the current wall-clock time.
+     * Results are always returned in ascending departure order.
+     */
     @Transactional(readOnly = true)
-    public List<DepartureResponse> upcomingDepartures(
+    public List<DepartureResponse> departures(
             String stopId,
             String routeId,
             Short directionId,
-            int limit
+            int limit,
+            String before,
+            String after
     ) {
-        requireStop(stopId);
+        List<String> stopIds = requireStopGroup(stopId);
         boolean hasRoute = routeId != null && !routeId.isBlank();
         if (hasRoute && !routeRepository.existsById(routeId)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Route not found: " + routeId);
         }
+        boolean hasBefore = before != null && !before.isBlank();
+        boolean hasAfter = after != null && !after.isBlank();
+        if (hasBefore && hasAfter) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Use either 'before' or 'after', not both");
+        }
 
-        ZonedDateTime now = ZonedDateTime.now(WARSAW);
+        LocalDateTime now = LocalDateTime.now(WARSAW).withNano(0);
         LocalDate today = now.toLocalDate();
         LocalDate serviceDay = resolveServiceDay(today);
         if (serviceDay == null) {
             return List.of();
         }
-        List<String> serviceIds = serviceDateRepository.findServiceIdsByDate(serviceDay);
-        if (serviceIds.isEmpty()) {
-            return List.of();
-        }
+        // When today is missing from the feed, the timetable of serviceDay is shown as if it were today.
+        long shiftDays = ChronoUnit.DAYS.between(today, serviceDay);
 
-        // Use wall-clock "now" in Warsaw even when falling back to another GTFS service day.
-        Duration from = Duration.ofSeconds(now.toLocalTime().toSecondOfDay());
-        String fromLiteral = from.getSeconds() + " seconds";
+        DepartureCursor cursor = DepartureCursor.parse(hasBefore ? before : after, now);
+        String cursorAt = cursor.at().plusDays(shiftDays).format(SQL_TIMESTAMP);
         int clampedLimit = Math.min(Math.max(limit, 1), 30);
+        String routeFilter = hasRoute ? routeId : "";
+        short directionFilter = hasRoute && directionId != null ? directionId : -1;
+        LocalDate fromDate = serviceDay.minusDays(DEPARTURE_WINDOW_DAYS);
+        LocalDate toDate = serviceDay.plusDays(DEPARTURE_WINDOW_DAYS);
 
         List<Object[]> rows;
-        if (hasRoute && directionId != null) {
-            rows = stopTimeRepository.findUpcomingDepartures(
-                    stopId,
-                    routeId,
-                    directionId,
-                    serviceIds,
-                    fromLiteral,
+        if (hasBefore) {
+            rows = new ArrayList<>(stopTimeRepository.findDeparturesBefore(
+                    stopIds,
+                    routeFilter,
+                    directionFilter,
+                    fromDate,
+                    toDate,
+                    cursorAt,
+                    cursor.tripId(),
                     clampedLimit
-            );
-        } else if (hasRoute) {
-            rows = stopTimeRepository.findUpcomingDeparturesForRoute(
-                    stopId,
-                    routeId,
-                    serviceIds,
-                    fromLiteral,
-                    clampedLimit
-            );
+            ));
+            Collections.reverse(rows);
         } else {
-            rows = stopTimeRepository.findUpcomingDeparturesForStop(
-                    stopId,
-                    serviceIds,
-                    fromLiteral,
+            rows = stopTimeRepository.findDeparturesAfter(
+                    stopIds,
+                    routeFilter,
+                    directionFilter,
+                    fromDate,
+                    toDate,
+                    cursorAt,
+                    cursor.tripId(),
                     clampedLimit
             );
         }
 
         List<DepartureResponse> departures = new ArrayList<>(rows.size());
         for (Object[] row : rows) {
-            Duration departure = toDuration(row[0]);
-            String headsign = row[1] == null ? "" : String.valueOf(row[1]);
-            String tripId = String.valueOf(row[2]);
-            String rowRouteId = String.valueOf(row[3]);
-            String routeShortName = String.valueOf(row[4]);
-            VehicleType vehicleType = VehicleType.fromCode(String.valueOf(row[5]));
-            short rowDirectionId = ((Number) row[6]).shortValue();
-            long minutesUntil = Math.max(0, (departure.getSeconds() - from.getSeconds() + 59) / 60);
+            LocalDate rowServiceDate = toLocalDate(row[0]).minusDays(shiftDays);
+            Duration departure = toDuration(row[1]);
+            String headsign = row[2] == null ? "" : String.valueOf(row[2]);
+            String tripId = String.valueOf(row[3]);
+            String rowRouteId = String.valueOf(row[4]);
+            String routeShortName = String.valueOf(row[5]);
+            VehicleType vehicleType = VehicleType.fromCode(String.valueOf(row[6]));
+            short rowDirectionId = ((Number) row[7]).shortValue();
+            LocalDateTime departureAt = rowServiceDate.atStartOfDay().plus(departure);
             departures.add(new DepartureResponse(
                     tripId,
                     rowRouteId,
@@ -214,20 +247,24 @@ public class TransitQueryService {
                     rowDirectionId,
                     headsign,
                     formatClock(departure),
-                    minutesUntil
+                    minutesBetween(now, departureAt),
+                    rowServiceDate,
+                    departureAt,
+                    new DepartureCursor(departureAt, tripId).format()
             ));
         }
         return departures;
     }
 
     @Transactional(readOnly = true)
-    public List<TripStopResponse> stopsForTrip(String tripId) {
+    public List<TripStopResponse> stopsForTrip(String tripId, LocalDate serviceDate) {
         if (!tripRepository.existsById(tripId)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Trip not found: " + tripId);
         }
 
-        ZonedDateTime now = ZonedDateTime.now(WARSAW);
-        Duration from = Duration.ofSeconds(now.toLocalTime().toSecondOfDay());
+        LocalDateTime now = LocalDateTime.now(WARSAW).withNano(0);
+        // Times are relative to the trip's service day; default to today.
+        LocalDateTime dayStart = (serviceDate != null ? serviceDate : now.toLocalDate()).atStartOfDay();
 
         List<Object[]> rows = stopTimeRepository.findStopsForTrip(tripId);
         List<TripStopResponse> stops = new ArrayList<>(rows.size());
@@ -239,10 +276,7 @@ public class TransitQueryService {
             double lon = ((Number) row[4]).doubleValue();
             Duration arrival = toDuration(row[5]);
             Duration departure = toDuration(row[6]);
-            long diffSeconds = arrival.getSeconds() - from.getSeconds();
-            long minutesUntil = diffSeconds >= 0
-                    ? (diffSeconds + 59) / 60
-                    : Math.floorDiv(diffSeconds, 60);
+            long minutesUntil = minutesBetween(now, dayStart.plus(arrival));
             stops.add(new TripStopResponse(
                     stopSequence,
                     stopId,
@@ -303,10 +337,13 @@ public class TransitQueryService {
         return latestBefore != null ? latestBefore : earliestAfter;
     }
 
-    private void requireStop(String stopId) {
-        if (!stopRepository.existsById(stopId)) {
+    /** Ids of all poles merged with {@code stopId} (see the {@code stop_groups} view); 404 when unknown. */
+    private List<String> requireStopGroup(String stopId) {
+        List<String> stopIds = stopRepository.findGroupMemberIds(stopId);
+        if (stopIds.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Stop not found: " + stopId);
         }
+        return stopIds;
     }
 
     private static Comparator<Route> routeDisplayOrder() {
@@ -321,6 +358,16 @@ public class TransitQueryService {
             return String.format("%05d", Integer.parseInt(shortName));
         }
         return shortName;
+    }
+
+    private static LocalDate toLocalDate(Object value) {
+        if (value instanceof LocalDate date) {
+            return date;
+        }
+        if (value instanceof java.sql.Date date) {
+            return date.toLocalDate();
+        }
+        return LocalDate.parse(String.valueOf(value));
     }
 
     private static Duration toDuration(Object value) {
@@ -353,6 +400,55 @@ public class TransitQueryService {
             }
         }
         throw new IllegalStateException("Unsupported departure time type: " + value.getClass());
+    }
+
+    /** Whole minutes from {@code from} to {@code to}: rounded up for the future, down for the past. */
+    static long minutesBetween(LocalDateTime from, LocalDateTime to) {
+        long diffSeconds = Duration.between(from, to).getSeconds();
+        return diffSeconds >= 0
+                ? (diffSeconds + 59) / 60
+                : Math.floorDiv(diffSeconds, 60);
+    }
+
+    /** Keyset position in a stop's departure list: local departure date-time + trip id. */
+    record DepartureCursor(LocalDateTime at, String tripId) {
+
+        static final String NOW = "now";
+
+        /**
+         * Parses {@code "<localEpochSecond>:<tripId>"}; a missing value or {@code "now"} means just
+         * before/after now.
+         */
+        static DepartureCursor parse(String value, LocalDateTime now) {
+            if (value == null || value.isBlank() || NOW.equals(value)) {
+                // Empty trip id sorts first, so "after now" includes departures at exactly now.
+                return new DepartureCursor(now, "");
+            }
+            int separator = value.indexOf(':');
+            if (separator <= 0 || separator == value.length() - 1) {
+                throw invalid(value);
+            }
+            try {
+                long seconds = Long.parseLong(value.substring(0, separator));
+                if (seconds < 0) {
+                    throw invalid(value);
+                }
+                return new DepartureCursor(
+                        LocalDateTime.ofEpochSecond(seconds, 0, ZoneOffset.UTC),
+                        value.substring(separator + 1)
+                );
+            } catch (NumberFormatException | DateTimeException ex) {
+                throw invalid(value);
+            }
+        }
+
+        String format() {
+            return at.toEpochSecond(ZoneOffset.UTC) + ":" + tripId;
+        }
+
+        private static ResponseStatusException invalid(String value) {
+            return new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid departure cursor: " + value);
+        }
     }
 
     private static String formatClock(Duration duration) {
