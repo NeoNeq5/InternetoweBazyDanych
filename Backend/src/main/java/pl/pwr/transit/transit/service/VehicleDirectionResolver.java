@@ -97,7 +97,7 @@ public class VehicleDirectionResolver {
         }
 
         Map<String, Map<Short, String>> headsigns = new HashMap<>();
-        for (Object[] row : tripRepository.findMainHeadsigns()) {
+        for (Object[] row : tripRepository.findMainHeadsigns("")) {
             headsigns.computeIfAbsent(String.valueOf(row[0]), ignored -> new HashMap<>())
                     .put(((Number) row[1]).shortValue(), String.valueOf(row[2]));
         }

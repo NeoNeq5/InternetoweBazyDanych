@@ -35,6 +35,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -97,8 +98,12 @@ public class TransitQueryService {
         if (!routeRepository.existsById(routeId)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Route not found: " + routeId);
         }
+        Map<Short, String> headsigns = new HashMap<>();
+        for (Object[] row : tripRepository.findMainHeadsigns(routeId)) {
+            headsigns.put(((Number) row[1]).shortValue(), String.valueOf(row[2]));
+        }
         return routeShapeRepository.findByRouteIdOrderByDirectionIdAsc(routeId).stream()
-                .map(this::toShapeResponse)
+                .map(shape -> toShapeResponse(shape, headsigns.get(shape.getDirectionId())))
                 .toList();
     }
 
@@ -291,12 +296,12 @@ public class TransitQueryService {
         return stops;
     }
 
-    private RouteShapeResponse toShapeResponse(RouteShape shape) {
+    private RouteShapeResponse toShapeResponse(RouteShape shape, String headsign) {
         String json = shape.getPointsJson();
         List<List<Double>> points = (json == null || json.isBlank())
                 ? List.of()
                 : objectMapper.readValue(json, POINTS_TYPE);
-        return new RouteShapeResponse(shape.getDirectionId(), points);
+        return new RouteShapeResponse(shape.getDirectionId(), headsign, points);
     }
 
     private LocalDate resolveServiceDay(LocalDate today) {

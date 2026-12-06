@@ -78,11 +78,13 @@ class TransitQueryServiceTest {
 
         when(routeRepository.existsById("4")).thenReturn(true);
         when(routeShapeRepository.findByRouteIdOrderByDirectionIdAsc("4")).thenReturn(List.of(shape));
+        when(tripRepository.findMainHeadsigns("4")).thenReturn(List.<Object[]>of(new Object[]{"4", (short) 0, "BISKUPIN"}));
 
         List<RouteShapeResponse> responses = service.routeShapes("4");
 
         assertEquals(1, responses.size());
         assertEquals((short) 0, responses.getFirst().directionId());
+        assertEquals("BISKUPIN", responses.getFirst().headsign());
         assertEquals(List.of(List.of(51.1, 17.01), List.of(51.11, 17.02)), responses.getFirst().points());
     }
 

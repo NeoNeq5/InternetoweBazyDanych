@@ -206,18 +206,28 @@ export function StopsPage() {
       : null)
 
   const directions: DirectionOption[] = useMemo(() => {
-    const fromStop = stopRoutes.find((route) => route.id === selectedRouteId)
-    if (fromStop) {
-      return fromStop.directions
-    }
     if (!selectedRouteId) {
       return []
     }
-    return allShapes.map((shape) => ({
-      directionId: shape.directionId,
-      headsign: `Kierunek ${shape.directionId}`,
-    }))
-  }, [allShapes, selectedRouteId, stopRoutes])
+    // Directions serving the selected stop come first; the rest of the line's directions are
+    // appended so the map can always be switched to either direction.
+    const fromStop =
+      stopRoutes.find((route) => route.id === selectedRouteId)?.directions ?? []
+    const fromShapes =
+      effectiveRouteId === selectedRouteId
+        ? allShapes.map((shape) => ({
+            directionId: shape.directionId,
+            headsign: shape.headsign ?? `Kierunek ${shape.directionId}`,
+          }))
+        : []
+    return [
+      ...fromStop,
+      ...fromShapes.filter(
+        (shape) =>
+          !fromStop.some((dir) => dir.directionId === shape.directionId)
+      ),
+    ]
+  }, [allShapes, effectiveRouteId, selectedRouteId, stopRoutes])
 
   const activeDirection =
     directionId != null &&
@@ -738,6 +748,14 @@ export function StopsPage() {
     setSelectedStopId(null)
   }
 
+  /** Clicking a live vehicle of the other direction switches the line view to that direction. */
+  function onSelectVehicleDirection(nextDirectionId: number) {
+    if (selectedTrip && !selectedRouteId) {
+      setSelectedRouteId(selectedTrip.routeId)
+    }
+    onSelectDirection(nextDirectionId)
+  }
+
   function onSelectDirection(nextDirectionId: number) {
     setSelectedTrip(null)
     setDirectionId(nextDirectionId)
@@ -1203,6 +1221,7 @@ export function StopsPage() {
             activeVehicleDirection={
               singleLineVehicles ? effectiveDirection : null
             }
+            onSelectVehicleDirection={onSelectVehicleDirection}
           />
         </div>
         {vehiclesKey ? (

@@ -1,5 +1,7 @@
 export type RouteShapeDto = {
   directionId: number
+  /** Most common terminus of the direction; null when unknown. */
+  headsign: string | null
   points: [number, number][]
 }
 

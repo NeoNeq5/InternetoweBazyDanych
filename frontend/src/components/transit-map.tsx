@@ -171,6 +171,7 @@ export function TransitMap({
   vehicles = [],
   showVehicleHeadsigns = false,
   activeVehicleDirection = null,
+  onSelectVehicleDirection,
 }: {
   stops: StopDto[]
   highlightedStopId: string | null
@@ -183,6 +184,8 @@ export function TransitMap({
   showVehicleHeadsigns?: boolean
   /** Dim vehicles travelling in the other direction of the line. */
   activeVehicleDirection?: number | null
+  /** Called when a dimmed vehicle (the other direction) is clicked. */
+  onSelectVehicleDirection?: (directionId: number) => void
 }) {
   const lineColor =
     route?.vehicleType === "BUS"
@@ -266,6 +269,14 @@ export function TransitMap({
               showVehicleHeadsigns ? vehicle.headsign : null
             )}
             opacity={dimmed ? 0.35 : 1}
+            eventHandlers={
+              dimmed && onSelectVehicleDirection
+                ? {
+                    click: () =>
+                      onSelectVehicleDirection(vehicle.directionId as number),
+                  }
+                : undefined
+            }
             zIndexOffset={dimmed ? 300 : 500}
           >
             <Tooltip direction="top">{title}</Tooltip>
