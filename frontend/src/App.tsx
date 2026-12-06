@@ -1,6 +1,8 @@
 import { useState } from "react"
 
 import { DeskFrame, type SectionId } from "@/components/desk-frame"
+import { AdminPanel } from "@/pages/admin-panel"
+import { InspectorPanel } from "@/pages/inspector-panel"
 import { LoginPage } from "@/pages/login-page"
 import { PenaltiesPage } from "@/pages/penalties-page"
 import { PulpitPage } from "@/pages/pulpit-page"
@@ -25,7 +27,7 @@ export function App() {
 
 function Root() {
   const [section, setSection] = useState<SectionId>("pulpit")
-  const { authenticated, authLoading, logout, clearNotice } = useAccount()
+  const { authenticated, authLoading, role, logout, clearNotice } = useAccount()
 
   if (authLoading) {
     return (
@@ -48,6 +50,14 @@ function Root() {
     clearNotice()
     setSection("pulpit")
     await logout()
+  }
+
+  if (role === "INSPECTOR") {
+    return <InspectorPanel onLogout={onLogout} />
+  }
+
+  if (role === "ADMIN") {
+    return <AdminPanel onLogout={onLogout} />
   }
 
   return (

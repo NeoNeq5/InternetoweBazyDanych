@@ -3,6 +3,8 @@ package pl.pwr.transit.users.service;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,11 +19,13 @@ import java.math.BigDecimal;
 import java.time.Instant;
 
 @Component
+@Order(Ordered.HIGHEST_PRECEDENCE + 1)
 @ConditionalOnProperty(name = "transit.demo.seed", havingValue = "true", matchIfMissing = true)
 public class DemoAccountSeeder implements ApplicationRunner {
 
-    public static final String DEMO_EMAIL = "anna.kowalska@pwr.edu.pl";
-    public static final String DEMO_PASSWORD = "haslo1234";
+    public static final String INSPECTOR_EMAIL = "kontroler@test.com";
+    public static final String PASSENGER_EMAIL = "pasazer@test.com";
+    public static final String DEFAULT_PASSWORD = "test1234";
 
     private final UserRepository userRepository;
     private final WalletTransactionRepository walletTransactionRepository;
@@ -40,23 +44,31 @@ public class DemoAccountSeeder implements ApplicationRunner {
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
-        if (userRepository.existsByEmailIgnoreCase(DEMO_EMAIL)) {
-            return;
+        if (!userRepository.existsByEmailIgnoreCase(INSPECTOR_EMAIL)) {
+            User inspector = new User();
+            inspector.setEmail(INSPECTOR_EMAIL);
+            inspector.setPasswordHash(passwordEncoder.encode(DEFAULT_PASSWORD));
+            inspector.setRole(UserRole.INSPECTOR);
+            inspector.setWalletBalance(BigDecimal.ZERO.setScale(2));
+            userRepository.save(inspector);
         }
-        BigDecimal initialBalance = new BigDecimal("40.00");
 
-        User demo = new User();
-        demo.setEmail(DEMO_EMAIL);
-        demo.setPasswordHash(passwordEncoder.encode(DEMO_PASSWORD));
-        demo.setRole(UserRole.PASSENGER);
-        demo.setWalletBalance(initialBalance);
-        User saved = userRepository.save(demo);
+        if (!userRepository.existsByEmailIgnoreCase(PASSENGER_EMAIL)) {
+            BigDecimal initialBalance = new BigDecimal("40.00");
 
-        WalletTransaction topUp = new WalletTransaction();
-        topUp.setUser(saved);
-        topUp.setType(TransactionType.TOP_UP);
-        topUp.setAmount(initialBalance);
-        topUp.setCreatedAt(Instant.now());
-        walletTransactionRepository.save(topUp);
+            User passenger = new User();
+            passenger.setEmail(PASSENGER_EMAIL);
+            passenger.setPasswordHash(passwordEncoder.encode(DEFAULT_PASSWORD));
+            passenger.setRole(UserRole.PASSENGER);
+            passenger.setWalletBalance(initialBalance);
+            User saved = userRepository.save(passenger);
+
+            WalletTransaction topUp = new WalletTransaction();
+            topUp.setUser(saved);
+            topUp.setType(TransactionType.TOP_UP);
+            topUp.setAmount(initialBalance);
+            topUp.setCreatedAt(Instant.now());
+            walletTransactionRepository.save(topUp);
+        }
     }
 }

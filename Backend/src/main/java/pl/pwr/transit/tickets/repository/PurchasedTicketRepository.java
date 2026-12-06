@@ -27,5 +27,14 @@ public interface PurchasedTicketRepository extends JpaRepository<PurchasedTicket
             """)
     Optional<PurchasedTicket> findByIdAndUserId(@Param("ticketId") Long ticketId, @Param("userId") Long userId);
 
+    @Query("""
+            select t from PurchasedTicket t
+            join fetch t.ticketType
+            join fetch t.user
+            left join fetch t.validatedRoute
+            where upper(t.code) = upper(:code)
+            """)
+    Optional<PurchasedTicket> findByCodeIgnoreCase(@Param("code") String code);
+
     boolean existsByCode(String code);
 }

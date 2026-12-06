@@ -8,4 +8,6 @@ import java.util.List;
 public interface TicketTypeRepository extends JpaRepository<TicketType, Long> {
 
     List<TicketType> findByActiveTrueOrderByValidityMinutesAscPriceAsc();
+
+    List<TicketType> findAllByOrderByValidityMinutesAscPriceAsc();
 }

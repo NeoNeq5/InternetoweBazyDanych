@@ -68,6 +68,8 @@ public class SecurityConfig {
                         ).permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/gtfs/import").permitAll()
                         .requestMatchers("/error").permitAll()
+                        .requestMatchers("/api/inspector/**").hasRole("INSPECTOR")
+                        .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/**").authenticated()
                         .anyRequest().permitAll());
         return http.build();

@@ -24,4 +24,27 @@ public interface PenaltyRepository extends JpaRepository<Penalty, Long> {
             where p.id = :penaltyId and p.user.id = :userId
             """)
     Optional<Penalty> findByIdAndUserId(@Param("penaltyId") Long penaltyId, @Param("userId") Long userId);
+    @Query("""
+            select p from Penalty p
+            join fetch p.inspection i
+            left join fetch p.user
+            where i.inspector.id = :inspectorId
+            order by p.issuedAt desc, p.id desc
+            """)
+    List<Penalty> findByInspectorIdOrderByIssuedAtDesc(@Param("inspectorId") Long inspectorId);
+
+    @Query("""
+            select p from Penalty p
+            join fetch p.inspection i
+            left join fetch p.user
+            where p.id = :penaltyId and i.inspector.id = :inspectorId
+            """)
+    Optional<Penalty> findByIdAndInspectorId(@Param("penaltyId") Long penaltyId, @Param("inspectorId") Long inspectorId);
+
+    @Query("select p.inspection.id from Penalty p where p.inspection.inspector.id = :inspectorId")
+    List<Long> findInspectionIdsWithPenaltyByInspectorId(@Param("inspectorId") Long inspectorId);
+
+    boolean existsByInspectionId(Long inspectionId);
+
+    boolean existsByPenaltyNumber(String penaltyNumber);
 }

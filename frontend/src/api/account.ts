@@ -52,9 +52,11 @@ export type SearchEntryDto = {
   searchedAt: string
 }
 
+export type UserRole = "PASSENGER" | "INSPECTOR" | "ADMIN"
+
 export type AccountStateDto = {
   email: string
-  role: "PASSENGER"
+  role: UserRole
   balanceCents: number
   ticketTypes: TicketTypeDto[]
   tickets: PurchasedTicketDto[]
@@ -91,7 +93,7 @@ export class ApiError extends Error {
   }
 }
 
-async function requestJson<T>(
+export async function requestJson<T>(
   url: string,
   init?: RequestInit
 ): Promise<T> {

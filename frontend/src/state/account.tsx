@@ -28,6 +28,7 @@ import {
   type SearchEntryDto,
   type TicketTypeDto,
   type TransactionType,
+  type UserRole,
   type WalletTransactionDto,
 } from "@/api/account"
 import { formatMoney } from "@/lib/format"
@@ -37,13 +38,13 @@ export type PurchasedTicket = PurchasedTicketDto
 export type WalletTransaction = WalletTransactionDto
 export type Penalty = PenaltyDto
 export type SearchEntry = SearchEntryDto
-export type { PenaltyStatus, TransactionType }
+export type { PenaltyStatus, TransactionType, UserRole }
 
 type State = {
   authenticated: boolean
   authLoading: boolean
   email: string
-  role: "PASSENGER"
+  role: UserRole
   balanceCents: number
   ticketTypes: TicketType[]
   tickets: PurchasedTicket[]
