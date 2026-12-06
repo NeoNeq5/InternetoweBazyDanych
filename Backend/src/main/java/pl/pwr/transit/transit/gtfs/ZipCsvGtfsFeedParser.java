@@ -357,12 +357,18 @@ public class ZipCsvGtfsFeedParser {
     private record ShapePoint(int sequence, LatLon coord) {
     }
 
+    /**
+     * Picks one shape per "routeId|directionId": the one used by most trips (first seen on a tie).
+     * A route direction usually has several variants (short turns, depot runs); the first one in
+     * trips.txt is often such a rare variant, which would draw the wrong path on the map and break
+     * matching live vehicles to their direction.
+     */
     private static Map<String, String> pickShapeIds(byte[] tripsContent) {
-        Map<String, String> chosen = new LinkedHashMap<>();
+        Map<String, Map<String, Integer>> usage = new LinkedHashMap<>();
         try (BufferedReader reader = reader(tripsContent)) {
             String headerLine = reader.readLine();
             if (headerLine == null) {
-                return chosen;
+                return Map.of();
             }
             Map<String, Integer> index = GtfsCsv.headerIndex(GtfsCsv.parseLine(stripBom(headerLine)));
             String line;
@@ -378,10 +384,24 @@ public class ZipCsvGtfsFeedParser {
                 }
                 String directionRaw = GtfsCsv.optional(fields, index, "direction_id");
                 short directionId = directionRaw == null ? 0 : Short.parseShort(directionRaw);
-                chosen.putIfAbsent(routeId + "|" + directionId, shapeId);
+                usage.computeIfAbsent(routeId + "|" + directionId, ignored -> new LinkedHashMap<>())
+                        .merge(shapeId, 1, Integer::sum);
             }
         } catch (IOException ex) {
             throw new IllegalStateException("Failed to parse trips.txt", ex);
+        }
+
+        Map<String, String> chosen = new LinkedHashMap<>();
+        for (Map.Entry<String, Map<String, Integer>> entry : usage.entrySet()) {
+            String best = null;
+            int bestCount = 0;
+            for (Map.Entry<String, Integer> shape : entry.getValue().entrySet()) {
+                if (shape.getValue() > bestCount) {
+                    best = shape.getKey();
+                    bestCount = shape.getValue();
+                }
+            }
+            chosen.put(entry.getKey(), best);
         }
         return chosen;
     }

@@ -12,6 +12,10 @@ public record ActiveVehicleResponse(
         VehicleType vehicleType,
         double lat,
         double lon,
+        /** Direction of travel on the line (0/1), null until it can be told from movement. */
+        Short directionId,
+        /** Terminus the vehicle is heading to, null when the direction is unknown. */
+        String headsign,
         Instant updatedAt
 ) {
 
@@ -23,6 +27,8 @@ public record ActiveVehicleResponse(
                 vehicle.getVehicleType(),
                 vehicle.getLat(),
                 vehicle.getLon(),
+                vehicle.getDirectionId(),
+                vehicle.getHeadsign(),
                 vehicle.getUpdatedAt()
         );
     }

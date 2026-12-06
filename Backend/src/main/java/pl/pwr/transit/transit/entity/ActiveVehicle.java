@@ -52,6 +52,14 @@ public class ActiveVehicle {
     @JoinColumn(name = "next_stop_id")
     private Stop nextStop;
 
+    /** Direction of travel on the line (route_shapes direction), null until known. */
+    @Column(name = "direction_id")
+    private Short directionId;
+
+    /** Terminus of {@link #directionId}, e.g. "BISKUPIN". */
+    @Column(name = "headsign")
+    private String headsign;
+
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 

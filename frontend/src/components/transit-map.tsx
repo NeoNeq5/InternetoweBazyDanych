@@ -6,6 +6,7 @@ import {
   Polyline,
   Popup,
   TileLayer,
+  Tooltip,
   useMap,
   useMapEvents,
 } from "react-leaflet"
@@ -31,23 +32,58 @@ function escapeHtml(text: string): string {
     .replaceAll("'", "&#39;")
 }
 
-function getVehicleIcon(line: string, vehicleType: VehicleType): DivIcon {
-  const key = `${vehicleType}:${line}`
+const HEADSIGN_LABEL_MAX = 12
+
+function shortenHeadsign(headsign: string): string {
+  return headsign.length > HEADSIGN_LABEL_MAX
+    ? `${headsign.slice(0, HEADSIGN_LABEL_MAX - 1).trimEnd()}…`
+    : headsign
+}
+
+/**
+ * Marker with the line number. Direction 0 is filled, direction 1 outlined, so the two directions of
+ * one line are told apart at a glance; with `headsign` it becomes a two-line box: number on top,
+ * terminus below.
+ */
+function getVehicleIcon(
+  line: string,
+  vehicleType: VehicleType,
+  directionId: number | null,
+  headsign: string | null
+): DivIcon {
+  const label = headsign ? shortenHeadsign(headsign) : ""
+  const key = `${vehicleType}:${line}:${directionId ?? "-"}:${label}`
   const cached = vehicleIconCache.get(key)
   if (cached) {
     return cached
   }
   const isTram = vehicleType === "TRAM"
-  const bg = isTram ? "var(--tram)" : "var(--bus)"
-  const fg = isTram ? "var(--primary-foreground)" : "var(--bus-foreground)"
-  const safeLine = escapeHtml(line)
+  const outlined = directionId === 1
+  const lineColor = isTram ? "var(--tram)" : "var(--bus)"
+  // Map tiles stay light in dark mode, so the outlined variant uses fixed dark text.
+  const background = outlined ? "#ffffff" : lineColor
+  const color = outlined
+    ? isTram
+      ? "oklch(0.39 0.12 255)"
+      : "oklch(0.28 0.04 70)"
+    : isTram
+      ? "var(--primary-foreground)"
+      : "var(--bus-foreground)"
+  const border = outlined ? lineColor : "#ffffff"
+  const base = `position:absolute;left:0;top:0;transform:translate(-50%,-50%);display:inline-flex;align-items:center;justify-content:center;background:${background};color:${color};border:2px solid ${border};box-shadow:0 2px 6px rgba(0,0,0,0.35);font-weight:700;line-height:1;white-space:nowrap;`
+  // With a terminus: a two-line box, line number on top and the terminus below it.
+  const html = label
+    ? `<span style="${base}flex-direction:column;gap:2px;min-width:30px;padding:3px 5px;border-radius:6px;"><span style="font-size:12px;font-variant-numeric:tabular-nums;">${escapeHtml(line)}</span><span style="font-size:9px;font-weight:600;letter-spacing:.02em;">${escapeHtml(label)}</span></span>`
+    : `<span style="${base}min-width:28px;height:22px;padding:0 7px;border-radius:9999px;font-size:11px;font-variant-numeric:tabular-nums;">${escapeHtml(line)}</span>`
 
   const icon = divIcon({
     className: "transit-vehicle-marker",
-    html: `<span style="display:inline-flex;align-items:center;justify-content:center;min-width:28px;height:22px;padding:0 6px;border-radius:9999px;background:${bg};color:${fg};border:2px solid #ffffff;box-shadow:0 2px 6px rgba(0,0,0,0.35);font-size:11px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap;">${safeLine}</span>`,
-    iconSize: [28, 22],
-    iconAnchor: [14, 11],
-    popupAnchor: [0, -12],
+    // Zero-size anchor with a centred child, so labels of any width stay centred on the position.
+    html,
+    iconSize: [0, 0],
+    iconAnchor: [0, 0],
+    popupAnchor: [0, label ? -20 : -12],
+    tooltipAnchor: [0, label ? -20 : -12],
   })
   vehicleIconCache.set(key, icon)
   return icon
@@ -133,6 +169,8 @@ export function TransitMap({
   shapes,
   route,
   vehicles = [],
+  showVehicleHeadsigns = false,
+  activeVehicleDirection = null,
 }: {
   stops: StopDto[]
   highlightedStopId: string | null
@@ -141,6 +179,10 @@ export function TransitMap({
   shapes: RouteShapeDto[]
   route: RouteDto | null
   vehicles?: VehicleDto[]
+  /** Show the terminus on the markers themselves (sensible when only one line is shown). */
+  showVehicleHeadsigns?: boolean
+  /** Dim vehicles travelling in the other direction of the line. */
+  activeVehicleDirection?: number | null
 }) {
   const lineColor =
     route?.vehicleType === "BUS"
@@ -205,30 +247,46 @@ export function TransitMap({
           </CircleMarker>
         )
       })}
-      {vehicles.map((vehicle) => (
-        <Marker
-          key={vehicle.courseId}
-          position={[vehicle.lat, vehicle.lon]}
-          icon={getVehicleIcon(vehicle.line, vehicle.vehicleType)}
-          zIndexOffset={500}
-        >
-          <Popup>
-            <p className="m-0 text-sm font-medium">
-              Linia {vehicle.line} ·{" "}
-              {vehicle.vehicleType === "TRAM" ? "tramwaj" : "autobus"}
-            </p>
-            <p className="m-0 text-xs text-muted-foreground tabular-nums">
-              Kurs #{vehicle.courseId}
-              {vehicle.updatedAt
-                ? ` · aktualizacja ${formatTime(vehicle.updatedAt)}`
-                : ""}
-            </p>
-            <p className="m-0 text-xs text-muted-foreground tabular-nums">
-              {vehicle.lat.toFixed(5)}, {vehicle.lon.toFixed(5)}
-            </p>
-          </Popup>
-        </Marker>
-      ))}
+      {vehicles.map((vehicle) => {
+        const dimmed =
+          activeVehicleDirection != null &&
+          vehicle.directionId != null &&
+          vehicle.directionId !== activeVehicleDirection
+        const title = vehicle.headsign
+          ? `${vehicle.line} → ${vehicle.headsign}`
+          : `Linia ${vehicle.line}`
+        return (
+          <Marker
+            key={vehicle.courseId}
+            position={[vehicle.lat, vehicle.lon]}
+            icon={getVehicleIcon(
+              vehicle.line,
+              vehicle.vehicleType,
+              vehicle.directionId,
+              showVehicleHeadsigns ? vehicle.headsign : null
+            )}
+            opacity={dimmed ? 0.35 : 1}
+            zIndexOffset={dimmed ? 300 : 500}
+          >
+            <Tooltip direction="top">{title}</Tooltip>
+            <Popup>
+              <p className="m-0 text-sm font-medium">{title}</p>
+              <p className="m-0 text-xs text-muted-foreground tabular-nums">
+                {vehicle.vehicleType === "TRAM" ? "Tramwaj" : "Autobus"} · kurs
+                #{vehicle.courseId}
+              </p>
+              <p className="m-0 text-xs text-muted-foreground tabular-nums">
+                {vehicle.headsign
+                  ? null
+                  : "Kierunek jazdy jeszcze nieustalony · "}
+                {vehicle.updatedAt
+                  ? `aktualizacja ${formatTime(vehicle.updatedAt)}`
+                  : ""}
+              </p>
+            </Popup>
+          </Marker>
+        )
+      })}
     </MapContainer>
   )
 }

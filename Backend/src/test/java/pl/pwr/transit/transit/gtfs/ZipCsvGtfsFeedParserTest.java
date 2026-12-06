@@ -37,12 +37,16 @@ class ZipCsvGtfsFeedParserTest {
                 s4a,51.12,17.03,2
                 s4b,51.12,17.03,0
                 s4b,51.10,17.01,1
+                s4depot,51.10,17.01,0
+                s4depot,51.09,17.00,1
                 """,
                 "trips.txt",
                 """
                 route_id,service_id,trip_id,trip_headsign,direction_id,shape_id
+                4,1,t0,Zajezdnia,0,s4depot
                 4,1,t1,Biskupin,0,s4a
                 4,1,t2,Oporów,1,s4b
+                4,1,t3,Biskupin,0,s4a
                 """,
                 "stop_times.txt",
                 """
@@ -69,7 +73,14 @@ class ZipCsvGtfsFeedParserTest {
         assertEquals(VehicleType.TRAM, feed.routes().getFirst().vehicleType());
         assertEquals(2, feed.stops().size());
         assertEquals(2, feed.shapes().size());
-        assertEquals(2, feed.trips().size());
+        assertEquals(4, feed.trips().size());
+        // The depot variant comes first in trips.txt, but the main variant is used by more trips.
+        assertEquals(3, feed.shapes().stream()
+                .filter(shape -> shape.directionId() == 0)
+                .findFirst()
+                .orElseThrow()
+                .points()
+                .size());
         assertEquals(4, feed.routeStops().size());
         assertFalse(feed.serviceDates().isEmpty());
         assertTrue(feed.routeStops().stream().anyMatch(link ->

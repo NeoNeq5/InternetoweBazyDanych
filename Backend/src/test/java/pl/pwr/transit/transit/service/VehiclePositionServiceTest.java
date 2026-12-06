@@ -23,10 +23,12 @@ import pl.pwr.transit.transit.repository.StopRepository;
 import pl.pwr.transit.transit.repository.VehiclePositionRepository;
 import pl.pwr.transit.transit.vehicles.HttpMpkVehicleClient;
 import pl.pwr.transit.transit.vehicles.MpkVehiclePosition;
+import pl.pwr.transit.transit.vehicles.RouteDirectionMatcher;
 import pl.pwr.transit.transit.web.dto.ActiveVehicleResponse;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -52,6 +54,8 @@ class VehiclePositionServiceTest {
     private ActiveVehicleRepository activeVehicleRepository;
     @Mock
     private VehiclePositionRepository vehiclePositionRepository;
+    @Mock
+    private VehicleDirectionResolver directionResolver;
 
     private VehiclePositionService service;
 
@@ -80,7 +84,8 @@ class VehiclePositionServiceTest {
                 routeStopRepository,
                 activeVehicleRepository,
                 vehiclePositionRepository,
-                txTemplate
+                txTemplate,
+                directionResolver
         );
     }
 
@@ -125,6 +130,68 @@ class VehiclePositionServiceTest {
 
         verify(activeVehicleRepository).deleteOlderThan(any(Instant.class));
         verify(vehiclePositionRepository).deleteOlderThan(any(Instant.class));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void refreshResolvesDirectionFromHistoryAndKeepsItWhileStanding() {
+        Route route1 = new Route();
+        route1.setId("1");
+        route1.setShortName("1");
+        route1.setVehicleType(VehicleType.TRAM);
+
+        // Moving tram: newest past point is too close (jitter), the older one is far enough.
+        VehiclePosition jitter = position(301L, 51.120005, 17.040005);
+        VehiclePosition earlier = position(301L, 51.119000, 17.038000);
+
+        // Tram standing at a stop for a while: no usable history, direction known from before.
+        ActiveVehicle standing = new ActiveVehicle();
+        standing.setMpkCourseId(302L);
+        standing.setLine("1");
+        standing.setVehicleType(VehicleType.TRAM);
+        standing.setRoute(route1);
+        standing.setLat(51.130000);
+        standing.setLon(17.050000);
+        standing.setDirectionId((short) 1);
+        standing.setHeadsign("POŚWIĘTNE");
+        standing.setUpdatedAt(Instant.now().minusSeconds(15));
+
+        when(routeRepository.findByActiveTrueOrderByShortNameAsc()).thenReturn(List.of(route1));
+        when(routeRepository.getReferenceById("1")).thenReturn(route1);
+        when(activeVehicleRepository.findAll()).thenReturn(List.of(standing));
+        when(vehiclePositionRepository.findByFetchedAtGreaterThanEqualOrderByMpkCourseIdAscFetchedAtDesc(any(Instant.class)))
+                .thenReturn(List.of(jitter, earlier));
+        when(vehicleClient.fetchPositions(List.of(route1))).thenReturn(List.of(
+                new MpkVehiclePosition(301L, "1", VehicleType.TRAM, 51.120000, 17.040000),
+                new MpkVehiclePosition(302L, "1", VehicleType.TRAM, 51.130000, 17.050000)
+        ));
+        when(directionResolver.resolveDirection(
+                "1",
+                new RouteDirectionMatcher.Point(51.119000, 17.038000),
+                new RouteDirectionMatcher.Point(51.120000, 17.040000)
+        )).thenReturn(Optional.of((short) 0));
+        when(directionResolver.headsign("1", (short) 0)).thenReturn("BISKUPIN");
+        when(directionResolver.headsign("1", (short) 1)).thenReturn("POŚWIĘTNE");
+
+        service.refreshPositions();
+
+        ArgumentCaptor<List<ActiveVehicle>> activeCaptor = ArgumentCaptor.forClass(List.class);
+        verify(activeVehicleRepository).saveAll(activeCaptor.capture());
+        ActiveVehicle moving = activeCaptor.getValue().get(0);
+        assertEquals(301L, moving.getMpkCourseId());
+        assertEquals((short) 0, moving.getDirectionId());
+        assertEquals("BISKUPIN", moving.getHeadsign());
+        ActiveVehicle stillStanding = activeCaptor.getValue().get(1);
+        assertEquals((short) 1, stillStanding.getDirectionId());
+        assertEquals("POŚWIĘTNE", stillStanding.getHeadsign());
+    }
+
+    private static VehiclePosition position(long courseId, double lat, double lon) {
+        VehiclePosition position = new VehiclePosition();
+        position.setMpkCourseId(courseId);
+        position.setLat(lat);
+        position.setLon(lon);
+        return position;
     }
 
     @Test

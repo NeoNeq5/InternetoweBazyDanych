@@ -21,8 +21,11 @@ import pl.pwr.transit.transit.repository.StopRepository;
 import pl.pwr.transit.transit.repository.VehiclePositionRepository;
 import pl.pwr.transit.transit.vehicles.HttpMpkVehicleClient;
 import pl.pwr.transit.transit.vehicles.MpkVehiclePosition;
+import pl.pwr.transit.transit.vehicles.RouteDirectionMatcher;
+import pl.pwr.transit.transit.vehicles.RouteDirectionMatcher.Point;
 import pl.pwr.transit.transit.web.dto.ActiveVehicleResponse;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -31,6 +34,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 @Service
@@ -38,6 +42,10 @@ public class VehiclePositionService {
 
     private static final Logger log = LoggerFactory.getLogger(VehiclePositionService.class);
     private static final double COORD_EPSILON = 1e-6;
+    /** How far back the GPS history is searched for a reference point to tell the direction. */
+    private static final Duration DIRECTION_HISTORY = Duration.ofMinutes(3);
+    /** Minimum distance from the reference point, so GPS jitter at a stop is not read as movement. */
+    private static final double DIRECTION_MIN_MOVE_METERS = 20;
 
     private final HttpMpkVehicleClient vehicleClient;
     private final VehiclePositionProperties properties;
@@ -47,6 +55,7 @@ public class VehiclePositionService {
     private final ActiveVehicleRepository activeVehicleRepository;
     private final VehiclePositionRepository vehiclePositionRepository;
     private final TransactionTemplate transactionTemplate;
+    private final VehicleDirectionResolver directionResolver;
 
     public VehiclePositionService(
             HttpMpkVehicleClient vehicleClient,
@@ -56,7 +65,8 @@ public class VehiclePositionService {
             RouteStopRepository routeStopRepository,
             ActiveVehicleRepository activeVehicleRepository,
             VehiclePositionRepository vehiclePositionRepository,
-            TransactionTemplate transactionTemplate
+            TransactionTemplate transactionTemplate,
+            VehicleDirectionResolver directionResolver
     ) {
         this.vehicleClient = vehicleClient;
         this.properties = properties;
@@ -66,6 +76,7 @@ public class VehiclePositionService {
         this.activeVehicleRepository = activeVehicleRepository;
         this.vehiclePositionRepository = vehiclePositionRepository;
         this.transactionTemplate = transactionTemplate;
+        this.directionResolver = directionResolver;
     }
 
     @Scheduled(
@@ -92,6 +103,7 @@ public class VehiclePositionService {
             return 0;
         }
 
+        directionResolver.refreshIfImported();
         List<MpkVehiclePosition> fetched = vehicleClient.fetchPositions(activeRoutes);
         Instant now = Instant.now();
 
@@ -107,6 +119,13 @@ public class VehiclePositionService {
             Map<Long, ActiveVehicle> existingByCourse = new HashMap<>();
             for (ActiveVehicle existing : activeVehicleRepository.findAll()) {
                 existingByCourse.put(existing.getMpkCourseId(), existing);
+            }
+
+            Map<Long, List<Point>> historyByCourse = new HashMap<>();
+            for (VehiclePosition past : vehiclePositionRepository
+                    .findByFetchedAtGreaterThanEqualOrderByMpkCourseIdAscFetchedAtDesc(now.minus(DIRECTION_HISTORY))) {
+                historyByCourse.computeIfAbsent(past.getMpkCourseId(), ignored -> new ArrayList<>())
+                        .add(new Point(past.getLat(), past.getLon()));
             }
 
             List<ActiveVehicle> toSaveActive = new ArrayList<>(fetched.size());
@@ -128,10 +147,21 @@ public class VehiclePositionService {
                         || Math.abs(active.getLat() - item.lat()) > COORD_EPSILON
                         || Math.abs(active.getLon() - item.lon()) > COORD_EPSILON;
 
+                Short directionId = resolveDirection(
+                        matchedRoute,
+                        active,
+                        historyByCourse.getOrDefault(item.courseId(), List.of()),
+                        new Point(item.lat(), item.lon())
+                );
+
                 if (active == null) {
                     active = new ActiveVehicle();
                     active.setMpkCourseId(item.courseId());
                 }
+                active.setDirectionId(directionId);
+                active.setHeadsign(directionId == null || matchedRoute == null
+                        ? null
+                        : directionResolver.headsign(matchedRoute.getId(), directionId));
                 active.setLine(displayLine);
                 active.setVehicleType(resolvedType);
                 active.setLat(item.lat());
@@ -203,6 +233,30 @@ public class VehiclePositionService {
         return vehicles.stream()
                 .map(ActiveVehicleResponse::from)
                 .toList();
+    }
+
+    /**
+     * Direction of travel on the line: from the newest past position at least
+     * {@value #DIRECTION_MIN_MOVE_METERS} m away; when that does not tell (standing still, detour,
+     * ambiguous loop) the previously known direction on the same route is kept.
+     */
+    private Short resolveDirection(Route route, ActiveVehicle existing, List<Point> historyNewestFirst, Point current) {
+        if (route == null) {
+            return null;
+        }
+        for (Point past : historyNewestFirst) {
+            if (RouteDirectionMatcher.distanceMeters(past, current) >= DIRECTION_MIN_MOVE_METERS) {
+                Optional<Short> matched = directionResolver.resolveDirection(route.getId(), past, current);
+                if (matched.isPresent()) {
+                    return matched.get();
+                }
+                break;
+            }
+        }
+        boolean sameRoute = existing != null
+                && existing.getRoute() != null
+                && route.getId().equals(existing.getRoute().getId());
+        return sameRoute ? existing.getDirectionId() : null;
     }
 
     private static String normalizeLine(String raw) {

@@ -7,6 +7,10 @@ export type VehicleDto = {
   vehicleType: VehicleType
   lat: number
   lon: number
+  /** Direction of travel on the line (0/1); null until it can be told from movement. */
+  directionId: number | null
+  /** Terminus the vehicle is heading to; null when the direction is unknown. */
+  headsign: string | null
   updatedAt: string
 }
 

@@ -303,6 +303,29 @@ export function StopsPage() {
     [vehiclesKey, vehiclesState]
   )
 
+  /** Vehicles of a single line are shown: label markers with their terminus and add a legend. */
+  const singleLineVehicles = vehiclesKey.startsWith("route:")
+
+  const vehicleLegend = useMemo(() => {
+    if (!singleLineVehicles) {
+      return []
+    }
+    return [0, 1]
+      .map((directionId) => {
+        const inDirection = vehicles.filter(
+          (vehicle) => vehicle.directionId === directionId
+        )
+        return {
+          directionId,
+          headsign:
+            inDirection.find((vehicle) => vehicle.headsign)?.headsign ??
+            `Kierunek ${directionId}`,
+          count: inDirection.length,
+        }
+      })
+      .filter((entry) => entry.count > 0)
+  }, [singleLineVehicles, vehicles])
+
   const vehiclesLoading =
     Boolean(vehiclesKey) && vehiclesState.key !== vehiclesKey
 
@@ -1176,25 +1199,60 @@ export function StopsPage() {
             shapes={visibleShapes}
             route={effectiveRoute}
             vehicles={vehicles}
+            showVehicleHeadsigns={singleLineVehicles}
+            activeVehicleDirection={
+              singleLineVehicles ? effectiveDirection : null
+            }
           />
         </div>
         {vehiclesKey ? (
-          <div className="pointer-events-none absolute top-3 right-3 z-[400] flex items-center gap-2 border bg-card/95 px-2.5 py-1.5 text-xs shadow-xs backdrop-blur-xs">
-            <span
-              className={cn(
-                "inline-block size-2 rounded-full",
-                vehicles.length > 0
-                  ? "bg-emerald-500"
-                  : "bg-muted-foreground/50"
-              )}
-            />
-            <span className="font-medium tabular-nums">
-              {vehiclesLoading
-                ? "Ładowanie pojazdów…"
-                : vehicles.length > 0
-                  ? `Na żywo · ${formatVehicleCount(vehicles.length)}`
-                  : "Brak aktywnych pojazdów"}
-            </span>
+          <div className="pointer-events-none absolute top-3 right-3 z-[400] flex max-w-[calc(100%-1.5rem)] flex-col gap-1 border bg-card/95 px-2.5 py-1.5 text-xs shadow-xs backdrop-blur-xs">
+            <div className="flex items-center gap-2">
+              <span
+                className={cn(
+                  "inline-block size-2 shrink-0 rounded-full",
+                  vehicles.length > 0
+                    ? "bg-emerald-500"
+                    : "bg-muted-foreground/50"
+                )}
+              />
+              <span className="font-medium tabular-nums">
+                {vehiclesLoading
+                  ? "Ładowanie pojazdów…"
+                  : vehicles.length > 0
+                    ? `Na żywo · ${formatVehicleCount(vehicles.length)}`
+                    : "Brak aktywnych pojazdów"}
+              </span>
+            </div>
+            {vehicleLegend.map((entry) => {
+              const isTram = effectiveRoute?.vehicleType !== "BUS"
+              return (
+                <div
+                  key={entry.directionId}
+                  className={cn(
+                    "flex min-w-0 items-center gap-2 tabular-nums",
+                    effectiveDirection != null &&
+                      effectiveDirection !== entry.directionId &&
+                      "text-muted-foreground"
+                  )}
+                >
+                  <span
+                    aria-hidden
+                    className={cn(
+                      "inline-block h-3 w-5 shrink-0 rounded-full border-2",
+                      entry.directionId === 1
+                        ? cn("bg-white", isTram ? "border-tram" : "border-bus")
+                        : isTram
+                          ? "border-white bg-tram"
+                          : "border-white bg-bus"
+                    )}
+                  />
+                  <span className="truncate">
+                    → {entry.headsign} ({entry.count})
+                  </span>
+                </div>
+              )
+            })}
           </div>
         ) : null}
       </section>
