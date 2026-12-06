@@ -64,7 +64,7 @@ export function PenaltiesPage() {
                     {penaltyStatusLabel(penalty.status)}
                   </td>
                   <td className="px-4 py-3 text-right lg:px-6">
-                    {penalty.status === "ISSUED" ? (
+                    {penalty.status === "UNPAID" ? (
                       <div className="flex flex-col items-end gap-1">
                         <Button className="h-8" onClick={() => pay(penalty.id)}>
                           Opłać

@@ -29,7 +29,7 @@ export function DeskFrame({
 }) {
   const { email, balanceCents, penalties, notice, clearNotice } = useAccount()
   const { theme, setTheme } = useTheme()
-  const issued = penalties.filter((item) => item.status === "ISSUED").length
+  const issued = penalties.filter((item) => item.status === "UNPAID").length
 
   return (
     <div className="min-h-svh bg-background text-foreground">

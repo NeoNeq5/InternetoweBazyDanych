@@ -11,17 +11,12 @@ import {
   formatValidity,
 } from "@/lib/format"
 import { useNow } from "@/lib/use-now"
-import {
-  ticketTypeById,
-  ticketTypes,
-  useAccount,
-  type PurchasedTicket,
-} from "@/state/account"
+import { useAccount, type PurchasedTicket } from "@/state/account"
 import { useRoutes } from "@/state/routes"
 
 export function TicketsPage() {
   const now = useNow()
-  const { tickets, buy } = useAccount()
+  const { ticketTypes, tickets, buy } = useAccount()
   const { routes, loading, error } = useRoutes()
 
   return (
@@ -100,7 +95,7 @@ export function TicketsPage() {
 }
 
 function TicketRow({ ticket, now }: { ticket: PurchasedTicket; now: Date }) {
-  const { validate } = useAccount()
+  const { validate, ticketTypeById } = useAccount()
   const { routes, routeById, loading } = useRoutes()
   const [routeId, setRouteId] = useState("")
   const tariff = ticketTypeById(ticket.ticketTypeId)

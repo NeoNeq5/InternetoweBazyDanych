@@ -17,6 +17,7 @@ export function LoginPage({ onEnter }: { onEnter: () => void }) {
   const [password, setPassword] = useState("")
   const [confirmPassword, setConfirmPassword] = useState("")
   const [error, setError] = useState("")
+  const [submitting, setSubmitting] = useState(false)
 
   function switchMode(next: AuthMode) {
     setMode(next)
@@ -26,7 +27,7 @@ export function LoginPage({ onEnter }: { onEnter: () => void }) {
     setEmail(next === "login" ? demoEmail : "")
   }
 
-  function onSubmit(event: FormEvent<HTMLFormElement>) {
+  async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const trimmedEmail = email.trim()
 
@@ -44,7 +45,9 @@ export function LoginPage({ onEnter }: { onEnter: () => void }) {
         setError("Hasła nie są takie same.")
         return
       }
-      const result = register(trimmedEmail, password)
+      setSubmitting(true)
+      const result = await register(trimmedEmail, password)
+      setSubmitting(false)
       if (!result.ok) {
         setError(result.error)
         return
@@ -54,7 +57,9 @@ export function LoginPage({ onEnter }: { onEnter: () => void }) {
       return
     }
 
-    const result = signIn(trimmedEmail, password)
+    setSubmitting(true)
+    const result = await signIn(trimmedEmail, password)
+    setSubmitting(false)
     if (!result.ok) {
       setError(result.error)
       return
@@ -103,6 +108,7 @@ export function LoginPage({ onEnter }: { onEnter: () => void }) {
                 autoComplete={mode === "login" ? "username" : "email"}
                 placeholder="jan.nowak@pwr.edu.pl"
                 required
+                disabled={submitting}
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
               />
@@ -118,6 +124,7 @@ export function LoginPage({ onEnter }: { onEnter: () => void }) {
                   mode === "login" ? "current-password" : "new-password"
                 }
                 required
+                disabled={submitting}
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
               />
@@ -132,6 +139,7 @@ export function LoginPage({ onEnter }: { onEnter: () => void }) {
                   type="password"
                   autoComplete="new-password"
                   required
+                  disabled={submitting}
                   value={confirmPassword}
                   onChange={(event) => setConfirmPassword(event.target.value)}
                 />
@@ -145,13 +153,18 @@ export function LoginPage({ onEnter }: { onEnter: () => void }) {
             ) : null}
 
             <div className="mt-1 flex flex-col gap-2">
-              <Button type="submit" className="h-10 w-full">
+              <Button
+                type="submit"
+                className="h-10 w-full"
+                disabled={submitting}
+              >
                 {mode === "login" ? "Zaloguj się" : "Utwórz konto"}
               </Button>
               <Button
                 type="button"
                 variant="outline"
                 className="h-10 w-full"
+                disabled={submitting}
                 onClick={() =>
                   switchMode(mode === "login" ? "register" : "login")
                 }
@@ -163,7 +176,7 @@ export function LoginPage({ onEnter }: { onEnter: () => void }) {
 
           <p className="border-t bg-muted/40 px-6 py-3 text-xs leading-5 text-muted-foreground">
             {mode === "login"
-              ? `Konto testowe: ${demoEmail} (dowolne hasło).`
+              ? `Konto testowe: ${demoEmail} / haslo1234.`
               : "Hasło musi mieć co najmniej 8 znaków."}
           </p>
         </section>

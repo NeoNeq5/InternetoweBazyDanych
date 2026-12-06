@@ -24,12 +24,19 @@ export function App() {
 }
 
 function Root() {
-  const [entered, setEntered] = useState(false)
   const [section, setSection] = useState<SectionId>("pulpit")
-  const { clearNotice } = useAccount()
+  const { authenticated, authLoading, logout, clearNotice } = useAccount()
 
-  if (!entered) {
-    return <LoginPage onEnter={() => setEntered(true)} />
+  if (authLoading) {
+    return (
+      <div className="grid min-h-svh place-items-center bg-background text-sm text-muted-foreground">
+        Ładowanie sesji…
+      </div>
+    )
+  }
+
+  if (!authenticated) {
+    return <LoginPage onEnter={() => setSection("pulpit")} />
   }
 
   function onSection(next: SectionId) {
@@ -37,10 +44,10 @@ function Root() {
     clearNotice()
   }
 
-  function onLogout() {
+  async function onLogout() {
     clearNotice()
     setSection("pulpit")
-    setEntered(false)
+    await logout()
   }
 
   return (

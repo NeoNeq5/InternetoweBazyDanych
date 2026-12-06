@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button"
 import { formatDateTime, formatMoney, formatRemaining } from "@/lib/format"
 import { useNow } from "@/lib/use-now"
 import { cn } from "cn"
-import { ticketTypeById, useAccount } from "@/state/account"
+import { useAccount } from "@/state/account"
 import { useRoutes } from "@/state/routes"
 import { useStops } from "@/state/stops"
 
@@ -17,7 +17,8 @@ export function PulpitPage({
   onSection: (section: SectionId) => void
 }) {
   const now = useNow()
-  const { balanceCents, tickets, penalties, favoriteStopIds } = useAccount()
+  const { balanceCents, tickets, penalties, favoriteStopIds, ticketTypeById } =
+    useAccount()
   const { routeById } = useRoutes()
   const { stopById } = useStops()
   const favorites = favoriteStopIds
@@ -38,7 +39,7 @@ export function PulpitPage({
   const currentType = current ? ticketTypeById(current.ticketTypeId) : undefined
   const currentRoute = current?.routeId ? routeById(current.routeId) : undefined
   const openCount = tickets.filter((ticket) => !ticket.validatedAt).length
-  const issued = penalties.find((penalty) => penalty.status === "ISSUED")
+  const issued = penalties.find((penalty) => penalty.status === "UNPAID")
 
   return (
     <div className="lg:grid lg:min-h-[calc(100svh-6.75rem)] lg:grid-cols-12">

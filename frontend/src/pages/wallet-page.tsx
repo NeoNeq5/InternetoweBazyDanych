@@ -1,11 +1,18 @@
 import { Button } from "@/components/ui/button"
 import { formatDateTime, formatMoney } from "@/lib/format"
-import { ticketTypeById, transactionLabel, useAccount } from "@/state/account"
+import { transactionLabel, useAccount } from "@/state/account"
 
 const topUpAmounts = [2000, 5000, 10000]
 
 export function WalletPage() {
-  const { balanceCents, transactions, tickets, penalties, topUp } = useAccount()
+  const {
+    balanceCents,
+    transactions,
+    tickets,
+    penalties,
+    topUp,
+    ticketTypeById,
+  } = useAccount()
 
   return (
     <div className="lg:grid lg:min-h-[calc(100svh-6.75rem)] lg:grid-cols-12">
