@@ -13,6 +13,7 @@ import {
 } from "@/api/network"
 import { fetchRouteShapes, type RouteShapeDto } from "@/api/shapes"
 import type { StopDto } from "@/api/stops"
+import { fetchVehicles, type VehicleDto } from "@/api/vehicles"
 import { TransitMap } from "@/components/transit-map"
 import { Button } from "@/components/ui/button"
 import { Input, NativeSelect } from "@/components/ui/input"
@@ -43,6 +44,20 @@ function formatMinutesUntil(minutesUntil: number) {
   return `za ${formatRemaining(minutesUntil * 60_000)}`
 }
 
+function formatVehicleCount(count: number) {
+  if (count === 1) {
+    return "1 pojazd"
+  }
+  const mod10 = count % 10
+  const mod100 = count % 100
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) {
+    return `${count} pojazdy`
+  }
+  return `${count} pojazdów`
+}
+
+const VEHICLE_POLL_INTERVAL_MS = 10_000
+
 export function StopsPage() {
   const { favoriteStopIds, toggleFavorite, search } = useAccount()
   const { routes } = useRoutes()
@@ -64,6 +79,8 @@ export function StopsPage() {
     useState<KeyedState<DepartureDto>>(emptyKeyed)
   const [tripStopsState, setTripStopsState] =
     useState<KeyedState<TripStopDto>>(emptyKeyed)
+  const [vehiclesState, setVehiclesState] =
+    useState<KeyedState<VehicleDto>>(emptyKeyed)
 
   const selectedStop = selectedStopId ? stopById(selectedStopId) : undefined
 
@@ -170,6 +187,22 @@ export function StopsPage() {
         : [],
     [selectedTrip, tripStopsState]
   )
+
+  const vehiclesKey = effectiveRouteId
+    ? `route:${effectiveRouteId}`
+    : selectedStopId
+      ? `stop:${selectedStopId}`
+      : ""
+
+  const vehicles = useMemo(
+    () =>
+      vehiclesKey && vehiclesState.key === vehiclesKey
+        ? vehiclesState.items
+        : [],
+    [vehiclesKey, vehiclesState]
+  )
+
+  const vehiclesLoading = Boolean(vehiclesKey) && vehiclesState.key !== vehiclesKey
 
   const tripStopsLoading =
     Boolean(selectedTrip) && tripStopsState.key !== selectedTrip?.tripId
@@ -362,6 +395,53 @@ export function StopsPage() {
       })
     return () => controller.abort()
   }, [selectedTrip])
+
+  useEffect(() => {
+    if (!vehiclesKey) {
+      return
+    }
+    const options = effectiveRouteId
+      ? { routeId: effectiveRouteId }
+      : { stopId: selectedStopId ?? undefined }
+
+    let activeController: AbortController | null = null
+    let cancelled = false
+
+    const load = () => {
+      activeController?.abort()
+      const controller = new AbortController()
+      activeController = controller
+      fetchVehicles(options, controller.signal)
+        .then((items) => {
+          if (cancelled) {
+            return
+          }
+          setVehiclesState({ key: vehiclesKey, items, error: null })
+        })
+        .catch((err: unknown) => {
+          if (cancelled || controller.signal.aborted) {
+            return
+          }
+          setVehiclesState((current) => ({
+            key: vehiclesKey,
+            items: current.key === vehiclesKey ? current.items : [],
+            error:
+              err instanceof Error
+                ? err.message
+                : "Błąd pobierania pozycji pojazdów",
+          }))
+        })
+    }
+
+    load()
+    const timer = window.setInterval(load, VEHICLE_POLL_INTERVAL_MS)
+
+    return () => {
+      cancelled = true
+      window.clearInterval(timer)
+      activeController?.abort()
+    }
+  }, [effectiveRouteId, selectedStopId, vehiclesKey])
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -796,8 +876,28 @@ export function StopsPage() {
             onDeselectStop={onDeselectStop}
             shapes={visibleShapes}
             route={effectiveRoute}
+            vehicles={vehicles}
           />
         </div>
+        {vehiclesKey ? (
+          <div className="pointer-events-none absolute top-3 right-3 z-[400] flex items-center gap-2 border bg-card/95 px-2.5 py-1.5 text-xs shadow-xs backdrop-blur-xs">
+            <span
+              className={cn(
+                "inline-block size-2 rounded-full",
+                vehicles.length > 0
+                  ? "bg-emerald-500"
+                  : "bg-muted-foreground/50"
+              )}
+            />
+            <span className="font-medium tabular-nums">
+              {vehiclesLoading
+                ? "Ładowanie pojazdów…"
+                : vehicles.length > 0
+                  ? `Na żywo · ${formatVehicleCount(vehicles.length)}`
+                  : "Brak aktywnych pojazdów"}
+            </span>
+          </div>
+        ) : null}
       </section>
     </div>
   )
