@@ -4,7 +4,7 @@ import { useTheme } from "@/components/theme-provider"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { demoEmail, useAccount } from "@/state/account"
+import { useAccount } from "@/state/account"
 
 type AuthMode = "login" | "register"
 
@@ -13,7 +13,7 @@ export function LoginPage({ onEnter }: { onEnter: () => void }) {
   const { signIn, register } = useAccount()
 
   const [mode, setMode] = useState<AuthMode>("login")
-  const [email, setEmail] = useState(demoEmail)
+  const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [confirmPassword, setConfirmPassword] = useState("")
   const [error, setError] = useState("")
@@ -24,7 +24,7 @@ export function LoginPage({ onEnter }: { onEnter: () => void }) {
     setError("")
     setPassword("")
     setConfirmPassword("")
-    setEmail(next === "login" ? demoEmail : "")
+    setEmail("")
   }
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
@@ -174,11 +174,11 @@ export function LoginPage({ onEnter }: { onEnter: () => void }) {
             </div>
           </form>
 
-          <p className="border-t bg-muted/40 px-6 py-3 text-xs leading-5 text-muted-foreground">
-            {mode === "login"
-              ? `Konto testowe: ${demoEmail} / haslo1234.`
-              : "Hasło musi mieć co najmniej 8 znaków."}
-          </p>
+          {mode === "register" ? (
+            <p className="border-t bg-muted/40 px-6 py-3 text-xs leading-5 text-muted-foreground">
+              Hasło musi mieć co najmniej 8 znaków.
+            </p>
+          ) : null}
         </section>
       </main>
     </div>

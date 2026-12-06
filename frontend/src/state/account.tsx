@@ -39,8 +39,6 @@ export type Penalty = PenaltyDto
 export type SearchEntry = SearchEntryDto
 export type { PenaltyStatus, TransactionType }
 
-export const demoEmail = "anna.kowalska@pwr.edu.pl"
-
 type State = {
   authenticated: boolean
   authLoading: boolean
