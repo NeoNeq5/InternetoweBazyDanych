@@ -9,6 +9,7 @@ export type InspectionDto = {
   inspectedAt: string
   ticketCode: string | null
   ticketTypeName: string | null
+  ticketRouteShortName: string | null
   passengerEmail: string | null
   validatedAt: string | null
   expiresAt: string | null

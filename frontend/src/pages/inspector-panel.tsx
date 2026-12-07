@@ -371,8 +371,19 @@ export function InspectorPanel({ onLogout }: { onLogout: () => void }) {
                   </p>
                   <dl className="mt-3 space-y-1 text-sm text-muted-foreground">
                     <div>
-                      Linia: <span className="text-foreground">{lastCheck.routeShortName}</span>
+                      Linia kontroli:{" "}
+                      <span className="text-foreground">
+                        {lastCheck.routeShortName}
+                      </span>
                     </div>
+                    {lastCheck.ticketRouteShortName ? (
+                      <div>
+                        Skasowany na linii:{" "}
+                        <span className="text-foreground">
+                          {lastCheck.ticketRouteShortName}
+                        </span>
+                      </div>
+                    ) : null}
                     {lastCheck.ticketCode ? (
                       <div>
                         Kod:{" "}
