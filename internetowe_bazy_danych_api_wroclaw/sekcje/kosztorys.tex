@@ -1,0 +1,108 @@
+\section{Kosztorys}
+Kosztorys przygotowano przy założeniu stawki godzinowej członka zespołu wynoszącej 45~zł brutto.
+
+
+\subsection{Koszt wytworzenia i wdrożenia}
+\begin{table}[H]
+\centering
+\caption{Koszt wytworzenia i wdrożenia}
+\label{tab:koszt-wytworzenia}
+\begin{tabular}{|>{\raggedright\arraybackslash}p{0.55\textwidth}|r|}
+\hline
+\textbf{Pozycja} & \textbf{Koszt [zł]} \\ \hline
+Praca zespołu deweloperskiego: 3 osoby $\times$ 160 h $\times$ 45 zł & 21 600 \\ \hline
+Wdrożenie: konfiguracja usług Azure, bazy danych, CI/CD i domeny (40 h $\times$ 45 zł) & 1 800 \\ \hline
+\textbf{Razem} & \textbf{23 400} \\ \hline
+\end{tabular}
+\end{table}
+
+
+\subsection{Koszt infrastruktury}
+System zostanie wdrożony w chmurze Microsoft Azure, w regionie Poland Central. Ceny pobrano z oficjalnego cennika Azure i są aktualne na dzień 22.11.2026. Są to ceny w modelu pay-as-you-go, bez rezerwacji, przy założeniu 730 godzin pracy usług w miesiącu.
+
+
+
+Przyjęto następującą konfigurację:
+\begin{itemize}
+    \item \textbf{Maszyna wirtualna Azure (Linux, rozmiar B1ms: 1 vCPU, 2 GB RAM)} z dyskiem systemowym Standard SSD 32 GB (E4) i statycznym publicznym adresem IP -- API aplikacji, moduł ingestu oraz warstwa prezentacji, certyfikat HTTPS zapewnia bezpłatny Let's Encrypt,
+    \item \textbf{Azure Database for PostgreSQL -- Flexible Server} -- w pierwszym roku instancja Burstable B1ms (1 vCore, 2 GB RAM) i 256 GB dysku, w kolejnych latach, wraz ze wzrostem tabeli historii pozycji pojazdów, instancja Burstable B2s (2 vCore, 4 GB RAM) i 512 GB dysku,
+    \item \textbf{Azure DNS} -- strefa publiczna dla domeny portalu,
+    \item \textbf{Azure Monitor} -- logi i monitoring aplikacji.
+\end{itemize}
+
+
+\begin{table}[H]
+\centering
+\footnotesize
+\caption{Roczny koszt infrastruktury w Microsoft Azure}
+\label{tab:koszt-infrastruktury}
+\begin{tabular}{|>{\raggedright\arraybackslash}p{0.5\textwidth}|r|r|}
+\hline
+\textbf{Usługa} & \textbf{Rok 1 [zł]} & \textbf{Kolejne lata [zł/rok]} \\ \hline
+Maszyna wirtualna B1ms (Linux): 0,0949 zł/h $\times$ 730 h = 69,28 zł/mies. & 831,36 & 831,36 \\ \hline
+Dysk systemowy maszyny wirtualnej Standard SSD E4 (32 GB): 9,49 zł/mies. & 113,88 & 113,88 \\ \hline
+Statyczny publiczny adres IPv4: 0,0198 zł/h $\times$ 730 h = 14,45 zł/mies. & 173,40 & 173,40 \\ \hline
+PostgreSQL Flexible Server -- moc obliczeniowa: B1ms 0,0786 zł/h (57,38 zł/mies.), w kolejnych latach B2s 0,3146 zł/h (229,66 zł/mies.) & 688,56 & 2 755,92 \\ \hline
+PostgreSQL Flexible Server -- dysk: 0,5414 zł/GB/mies.; 256 GB (138,60 zł/mies.), w kolejnych latach 512 GB (277,20 zł/mies.) & 1 663,20 & 3 326,40 \\ \hline
+Kopie zapasowe bazy danych (bezpłatne do wielkości przydzielonego dysku) & 0,00 & 0,00 \\ \hline
+Azure DNS -- strefa publiczna: 1,98 zł/mies. & 23,71 & 23,71 \\ \hline
+Azure Monitor / Log Analytics (pierwsze 5 GB logów miesięcznie bezpłatne) & 0,00 & 0,00 \\ \hline
+Domena .pl (u zewnętrznego rejestratora) & 60,00 & 60,00 \\ \hline
+\textbf{Razem} & \textbf{3 554,11} & \textbf{7 284,67} \\ \hline
+\end{tabular}
+\end{table}
+
+
+Największą część kosztu stanowi dysk bazy danych, przeznaczony głównie na historię pozycji pojazdów. Wzrost kosztów w kolejnych latach można ograniczyć, agregując starsze odczyty (np. do średnich opóźnień na kurs) i usuwając surowe dane starsze niż rok. Koszt mocy obliczeniowej bazy można obniżyć o kilkadziesiąt procent, wykupując rezerwację instancji na rok lub trzy lata.
+
+
+
+\subsection{Koszt utrzymania i aktualizacji}
+Utrzymanie obejmuje aktualizacje systemu operacyjnego maszyny wirtualnej, bibliotek i środowiska uruchomieniowego, poprawki bezpieczeństwa, dostosowanie modułu ingestu do zmian w danych GTFS i API MPK oraz drobne poprawki błędów. Przyjęto 8 godzin pracy miesięcznie:
+\begin{itemize}[leftmargin=*,noitemsep,topsep=2pt]
+    \item 8 h $\times$ 45 zł $\times$ 12 mies. = \textbf{4 320 zł rocznie}.
+\end{itemize}
+
+
+\subsection{Koszt dyżurów}
+W przypadku incydentów członkowie zespołu pełnią dyżury rotacyjnie. Koszt obejmuje ryczałt za gotowość oraz czas interwencji rozliczany według stawki podwyższonej o 50\% (67,50 zł/h):
+\begin{table}[H]
+\centering
+\caption{Roczny koszt dyżurów}
+\label{tab:koszt-dyzurow}
+\begin{tabular}{|>{\raggedright\arraybackslash}p{0.55\textwidth}|r|}
+\hline
+\textbf{Pozycja} & \textbf{Koszt [zł/rok]} \\ \hline
+Ryczałt za gotowość: 300 zł/mies. $\times$ 12 & 3 600 \\ \hline
+Interwencje: średnio 3 h/mies. $\times$ 67,50 zł $\times$ 12 & 2 430 \\ \hline
+\textbf{Razem} & \textbf{6 030} \\ \hline
+\end{tabular}
+\end{table}
+
+
+
+\subsection{Pozostałe koszty}
+\begin{itemize}[leftmargin=*,noitemsep,topsep=2pt]
+    \item Obsługa prawna (RODO, regulamin, polityka prywatności) -- jednorazowa konsultacja prawna przed udostępnieniem portalu: 1 500 zł.
+    \item Rezerwa na nieprzewidziane wydatki -- 10\% sumy pozostałych kosztów.
+    \item Prowizje operatora płatności -- ok. 1--2\% wartości każdej transakcji. Koszt pojawi się dopiero po integracji z rzeczywistą bramką płatniczą, dlatego nie został wliczony do podsumowania.
+\end{itemize}
+
+
+\subsection{Podsumowanie}
+\begin{table}[H]
+\centering
+\caption{Podsumowanie kosztów}
+\label{tab:koszt-podsumowanie}
+\begin{tabular}{|>{\raggedright\arraybackslash}p{0.5\textwidth}|r|r|}
+\hline
+\textbf{Kategoria} & \textbf{Rok 1 [zł]} & \textbf{Kolejne lata [zł/rok]} \\ \hline
+Wytworzenie i wdrożenie & 23 400 & -- \\ \hline
+Infrastruktura & 3 554 & 7 285 \\ \hline
+Utrzymanie i aktualizacje & 4 320 & 4 320 \\ \hline
+Dyżury & 6 030 & 6 030 \\ \hline
+Obsługa prawna & 1 500 & -- \\ \hline
+Rezerwa (10\%) & 3 880 & 1 764 \\ \hline
+\textbf{Razem} & \textbf{42 684} & \textbf{19 399} \\ \hline
+\end{tabular}
+\end{table}

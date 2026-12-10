@@ -1,0 +1,39 @@
+\subsection{Podsumowanie i~wnioski}
+
+\subsubsection{Osiągnięte rezultaty}
+
+Zrealizowany system potwierdza wykonalność głównych założeń przedstawionych w~rozdziale~1. Zbudowano działającą architekturę trójwarstwową obejmującą relacyjną bazę PostgreSQL~16 z~kontrolowanymi migracjami Flyway, dwutorowy backend Spring Boot złożony z~API aplikacji oraz niezależnego modułu ingestu, a~także przeglądarkowy interfejs pasażera w~React i~TypeScript uruchamiany wspólnie jednym poleceniem Docker Compose.
+
+W~pełnym przepływie end-to-end na rzeczywistych danych wrocławskiej komunikacji miejskiej zrealizowano dziewiętnaście z~23 zidentyfikowanych przypadków użycia zestawionych w~tabeli~\ref{tab:przypadki-uzycia}. Obejmują one automatyczny i~ręczny import rozkładu GTFS, cykliczne pobieranie i~zapisywanie historii pozycji pojazdów MPK co 15~s, przeglądanie mapy sieci i~tras, wyszukiwanie przystanków, dwukierunkowe przewijanie odjazdów w~oknie $\pm 7$ dni, podgląd przebiegu wybranego kursu, wybór linii i~kierunku, śledzenie pojazdów na żywo, a~także uwierzytelnianie sesyjne w~plikach cookie \code{TRANSIT\_SESSION} z~kontrolą trzech ról, obsługę konta pasażera (ulubione przystanki, portfel, zakup i~kasowanie biletów, opłacanie mandatów), panel kontrolera biletów oraz panel administratora taryf i~uprawnień. Cztery pozostałe przypadki (UC9 widok historii, UC14, UC18 i~UC22) stanowią jasno zdefiniowany plan dalszego rozwoju.
+
+\subsubsection{Odstępstwa od pierwotnych założeń}
+
+Wobec szerokiego zakresu projektu i~ograniczonego czasu realizacji, wskazanych jako czynniki [W1]--[W3] analizy SWOT, cztery pierwotnie zaplanowane funkcje pozostawiono jako kierunki dalszego rozwoju.
+\begin{itemize}\setlength\itemsep{0.1em}
+    \item \textbf{Symulowane doładowanie portfela.} Zasilenie konta w~zakładce \textbf{Portfel} księgowane jest bezpośrednio w~PostgreSQL (\code{users.wallet\_balance} i~\code{wallet\_transactions}) bez integracji z~zewnętrzną bramką płatniczą.
+    \item \textbf{Retencja historii pozycji i~analiza opóźnień.} W~obecnej konfiguracji tabela \code{vehicle\_positions} ma ustawioną 60-minutową retencję, wystarczającą do geometrycznego wyznaczania kierunku jazdy. Realizacja korygowania czasów odjazdów na podstawie typowych opóźnień w~ramach przypadku UC14 wymaga wydłużenia czasu przechowywania danych lub ich okresowej agregacji.
+    \item \textbf{Harmonogram aktualizacji GTFS.} Synchronizacja rozkładu uruchamiana jest przy starcie backendu lub ręcznie przez endpoint administracyjny. Nie zaimplementowano jeszcze cyklicznego zadania cron wykrywającego publikację nowej wersji rozkładu w~ramach przypadku UC22.
+    \item \textbf{Raporty statystyczne i~ekran historii wyszukiwań.} Panel administratora obejmuje zarządzanie taryfami i~rolami kontrolerów (UC17), natomiast moduł statystyk sprzedaży i~kontroli (UC18) oraz dedykowany widok zapisanej w~\code{search\_history} historii wyszukiwań (UC9) odłożono na kolejną iterację.
+\end{itemize}
+
+\subsubsection{Wnioski techniczne}
+
+Praca na rzeczywistych danych miejskich dostarczyła trzech istotnych obserwacji przydatnych przy dalszym rozwoju projektu.
+\begin{enumerate}\setlength\itemsep{0.05em}
+    \item \textbf{Surowe dane publiczne wymagają znaczącego przetwarzania.} Endpoint pozycji pojazdów MPK Wrocław nie udostępnia kierunku jazdy, powiązania z~identyfikatorem kursu GTFS ani znacznika czasu pomiaru GPS. Z~tego względu czas pomiaru trzeba zastępować czasem pobrania odczytu, a~kierunek jazdy wyznaczać geometrycznie na podstawie przemieszczenia pojazdu względem kształtu trasy.
+    \item \textbf{Format GTFS zawiera praktyczne pułapki.} W~danych dla Wrocławia słupki tramwajowe i~autobusowe stojące w~tym samym punkcie mają oddzielne identyfikatory, tworząc 126~par o~identycznych współrzędnych. Jeden kierunek linii posiada wiele wariantów kształtu trasy, przy czym pierwszy w~pliku bywa rzadkim kursem zjazdowym, a~kursy nocne przekraczające północ zapisywane są z~godzinami powyżej 24:00 w~ramach poprzedniej doby rozkładowej.
+    \item \textbf{Przeniesienie części logiki danych do PostgreSQL upraszcza aplikację.} Widok \code{stop\_groups} z~funkcją okna, paginacja kursorowa oparta na porównaniu krotek oraz rygorystyczne migracje Flyway przy trybie \code{ddl-auto=validate} utrzymują spójność danych i~upraszczają kod serwisów Java.
+\end{enumerate}
+
+\subsubsection{Dalsze kroki}
+
+Zalecana kolejność prac w~kolejnych iteracjach, spójna ze statusem przypadków użycia na rys.~\ref{fig:przypadki-uzycia} i~\ref{fig:przypadki-uzycia-system}, obejmuje poniższe zadania.
+\begin{enumerate}\setlength\itemsep{0.05em}
+    \item Rozbudowanie panelu administratora o~statystyki sprzedaży biletów, przychodów i~skuteczności kontroli w~ramach przypadku UC18.
+    \item Dodanie zadania cron cyklicznie wykrywającego nowe wersje rozkładu GTFS bez restartu serwera w~ramach przypadku UC22.
+    \item Wydłużenie retencji lub wdrożenie agregacji historii pozycji oraz dopasowanie aktywnych pojazdów do kursów rozkładowych jako podstawy korekty odjazdów o~typowe opóźnienia w~ramach przypadku UC14.
+    \item Udostępnienie widoku prezentującego zapisaną w~\code{search\_history} historię wyszukiwań w~ramach przypadku UC9.
+    \item Dopracowanie ergonomii interfejsu pasażera na podstawie obserwacji z~testów, w~tym automatycznego przybliżania mapy do wybranego przystanku, grupowania przystanków o~tej samej nazwie w~wynikach wyszukiwania oraz bieżącego odświeżania względnych czasów ,,za X~min''.
+\end{enumerate}
+
+Zbudowany system -- kompletny tor ingestu danych miejskich, znormalizowany schemat bazy danych z~sesjami cookie, pełny panel pasażera oraz panele kontrolera i~administratora -- stanowi spójną i~w~pełni funkcjonalną aplikację gotową do rozbudowy o~moduły analityczne.

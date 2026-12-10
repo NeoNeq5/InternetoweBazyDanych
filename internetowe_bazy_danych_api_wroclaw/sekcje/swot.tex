@@ -1,0 +1,462 @@
+% \section{Analiza SWOT}
+% \begin{table}[htbp]
+% \centering
+% \caption{Analiza SWOT}
+% \label{tab:analiza-swot}
+% \begin{tabular}{|p{0.47\textwidth}|p{0.47\textwidth}|}
+% \hline
+% \textbf{Mocne strony (Strengths)} & \textbf{Słabe strony (Weaknesses)} \\ \hline
+% \begin{itemize}[leftmargin=*,noitemsep,topsep=2pt]
+%     \item Doświadczenie zespołu w programowaniu w języku Java.
+%     \item Umiejętność projektowania relacyjnych baz danych.
+%     \item Zgrany i efektywnie współpracujący zespół.
+%     \item Bezpośredni dostęp do otwartych danych miejskich Wrocławia (rozkłady GTFS, bieżące pozycje MPK).
+%     \item Budowa bazy analitycznej (gromadzenie historii pozycji pojazdów).
+% \end{itemize} 
+% & 
+% \begin{itemize}[leftmargin=*,noitemsep,topsep=2pt]
+%     \item Krótki czas na realizację całości systemu (1 miesiąc).
+%     \item Ograniczona dyspozycyjność zespołu z powodu ostatniego semestru studiów i pisania pracy inżynierskiej.
+%     \item Szeroki zakres (trzy panele użytkowników: pasażer, kontroler, administrator).
+%     \item Brak integracji z rzeczywistymi bramkami płatniczymi -- moduł finansowy oparty wyłącznie na symulacji wirtualnego portfela.
+%     \item Ryzyko przeciążenia bazy danych i brak warstwy pamięci podręcznej (zapis telemetrii setek pojazdów co kilkanaście sekund generuje dużą liczbę rekordów).
+% \end{itemize} \\ \hline
+% \textbf{Szanse (Opportunities)} & \textbf{Zagrożenia (Threats)} \\ \hline
+% \begin{itemize}[leftmargin=*,noitemsep,topsep=2pt]
+%     \item Możliwość nawiązania porozumienia z władzami miasta Wrocław w celu wdrożenia lub pilotażu rozwiązania.
+%     \item Możliwość wykorzystania zgromadzonej historii do wdrożenia przewidywań opóźnień.
+%     \item Możliwość opracowania raportów punktualności pojazdów.
+% \end{itemize} 
+% & 
+% \begin{itemize}[leftmargin=*,noitemsep,topsep=2pt]
+%     \item Zdominowanie rynku przez konkurencję: Google Maps, jakdojade.
+%     \item Niestabilność zewnętrznego API MPK (brak SLA i gwarancji ciągłości działania).
+%     \item Wymóg porozumienia z władzami miasta w celu sprzedaży biletów.
+% \end{itemize} \\ \hline
+% \end{tabular}
+% \end{table}
+
+% Na podstawie przeprowadzonej analizy przyjęto strategię konserwatywną, polegającą na wykorzystaniu kompetencji technicznych zespołu do neutralizacji zagrożeń zewnętrznych:
+
+% \begin{itemize}[leftmargin=*,noitemsep,topsep=2pt]
+%     \item \textbf{Ominięcie silnej konkurencji:} Projekt nie rywalizuje o masowego użytkownika, lecz skupia się na analityce wartościowej dla miasta -- korygowaniu czasów odjazdów na bazie własnej historii opóźnień oraz generowania raportów na ich podstawie.
+%     \item \textbf{Architektura odporna na awarie API MPK:} Doświadczenie w programowaniu i bazach danych wykorzystano do implementacji mechanizmów buforowania oraz walidacji danych w module ingestu, uniezależniając system od niestabilności miejskiego endpointu.
+%     \item \textbf{Wewnętrzny moduł transakcyjny:} Moduł biletowy zrealizowano jako wewnętrzny mechanizm wirtualnego portfela, co pozwala na działanie systemu bez integracji z zewnętrznymi systemami.
+% \end{itemize}
+
+\section{Analiza SWOT}
+
+\subsection{Cele i metodologia analizy SWOT}
+Celem analizy SWOT jest określenie priorytetów w odniesieniu do rozwoju projektu opisanego w rozdziale~1 oraz wybór strategii realizacji. Wskaże ona mocne i słabe strony projektu oraz szanse i zagrożenia wynikające z otoczenia, czyli rynku aplikacji transportowych we Wrocławiu.
+
+Analiza przeprowadzona została w następujących krokach:
+\begin{enumerate}
+    \item identyfikacja i opis czynników wewnętrznych, definiujących mocne i słabe strony, oraz zewnętrznych, definiujących szanse i zagrożenia,
+    \item nadanie czynnikom wag, gdzie w obrębie każdej z czterech grup wagi sumują się do 1,00,
+    \item ocena powiązań pomiędzy czynnikami w macierzach SWOT i TOWS w skali:
+    \begin{itemize}[noitemsep,topsep=0pt]
+        \item 0 -- brak powiązania,
+        \item 1 -- słabe powiązanie,
+        \item 2 -- silne powiązanie,
+    \end{itemize}
+    \item wyznaczenie liczby interakcji oraz iloczynu wag i interakcji dla każdego czynnika i każdej kombinacji grup,
+    \item wybór strategii na podstawie zestawienia zbiorczego.
+\end{enumerate}
+
+\subsection{Identyfikacja i opis czynników}
+
+\subsubsection{Mocne strony}
+
+\noindent\textbf{[S1] Doświadczenie zespołu w programowaniu w języku Java}\\
+Wszyscy członkowie zespołu programowali w języku Java w ramach wcześniejszych kursów i projektów. Pozwala to szybko zbudować wszelkie wymagane funkcjonalności, bez poświęcania czasu na naukę nowego języka i ekosystemu.
+
+
+\noindent\textbf{[S2] Kompetencje w projektowaniu relacyjnych baz danych}\\
+Zespół potrafi zaprojektować znormalizowany schemat relacyjny, dobrać indeksy i zapewnić spójność danych za pomocą transakcji i ograniczeń integralności. Ma to szczególne znaczenie dla operacji finansowych, takich jak doładowanie portfela lub zakup biletu oraz dla wydajnego przechowywania dużej liczby odczytów pozycji pojazdów.
+
+\noindent\textbf{[S3] Zgrany, efektywnie współpracujący zespół}\\
+Członkowie zespołu realizowali już wspólnie projekty zaliczeniowe. Znają swoje mocne strony, co ułatwia podział pracy na moduły i ogranicza czas potrzebny na koordynację.
+
+
+\noindent\textbf{[S4] Dostęp do otwartych danych miejskich}\\
+Źródła danych, z których korzysta system, są publiczne i bezpłatne. Nie wymagają zawierania umów ani wnoszenia opłat, co pozwala od pierwszego dnia pracować na rzeczywistych danych zamiast na danych testowych.
+
+\noindent\textbf{[S5] Własna historia pozycji pojazdów}\\
+Publiczne API miejskie udostępnia wyłącznie bieżące pozycje pojazdów, a danych z przeszłości nie da się z niego pobrać wstecz. Własna baza historyczna jest więc zasobem, którego nie można szybko odtworzyć, a jej wartość rośnie z każdym dniem działania systemu.
+
+\noindent\textbf{[S6] Modułowa architektura trójwarstwowa}\\
+Dzięki oddzieleniu modułu ingestu od API aplikacji awaria lub zmiana jednego modułu nie wymaga przebudowy pozostałych. Ułatwia to także równoległą pracę członków zespołu.
+
+\subsubsection{Słabe strony}
+
+\noindent\textbf{[W1] Krótki czas realizacji}\\
+Na realizację całego systemu przewidziano około jednego miesiąca. Ogranicza to możliwość dopracowania wszystkich modułów, przeprowadzenia testów obciążeniowych oraz rozwinięcia funkcji analitycznych.
+
+\noindent\textbf{[W2] Ograniczona dyspozycyjność zespołu}\\
+Projekt jest realizowany w ostatnim semestrze studiów, równolegle z pisaniem pracy inżynierskiej i innymi kursami. Liczba godzin, które członkowie zespołu mogą przeznaczyć na projekt, jest ograniczona i trudna do zaplanowania.
+
+\noindent\textbf{[W3] Szeroki zakres funkcjonalny}\\
+System obejmuje trzy panele użytkowników (pasażer, kontroler, administrator), moduł ingestu, moduł finansowy oraz analizę opóźnień. Tak szeroki zakres przy małym zespole zwiększa ryzyko, że część funkcji zostanie zrealizowana jedynie w podstawowym zakresie.
+
+\noindent\textbf{[W4] Brak integracji z rzeczywistymi bramkami płatniczymi}\\
+Moduł finansowy opiera się wyłącznie na symulacji wirtualnego portfela. Bez integracji z operatorem płatności portal nie może przyjmować rzeczywistych środków od pasażerów.
+
+\noindent\textbf{[W5] Ryzyko przeciążenia bazy danych}\\
+Zapis pozycji setek pojazdów co kilkanaście sekund generuje dziesiątki milionów rekordów miesięcznie. Projekt nie przewiduje warstwy pamięci podręcznej, przez co rosnąca tabela historii może spowalniać zapytania wykonywane przez pasażerów.
+
+\subsubsection{Szanse}
+
+\noindent\textbf{[O1] Możliwość pilotażowego wdrożenia we współpracy z miastem}\\
+Miasto Wrocław prowadzi działania na rzecz cyfryzacji komunikacji miejskiej. Szansą jest nawiązanie porozumienia z Zarządem Dróg i Utrzymania Miasta lub MPK w celu pilotażowego wdrożenia portalu.
+
+\noindent\textbf{[O2] Przewidywanie opóźnień na podstawie zgromadzonej historii}\\
+Zgromadzona historia pozycji pojazdów pozwala opracować model przewidywania opóźnień dla poszczególnych linii, przystanków i pór dnia. Dawałoby to pasażerom dokładniejsze czasy odjazdów niż sam rozkład jazdy.
+
+\noindent\textbf{[O3] Raporty punktualności dla organizatora transportu}\\
+Na podstawie historii można generować raporty punktualności linii i odcinków tras. Są to informacje wartościowe dla organizatora transportu przy planowaniu rozkładów i priorytetów dla komunikacji miejskiej.
+
+\noindent\textbf{[O4] Rozwój polityki otwartych danych i programów smart city}\\
+Liczba zbiorów publikowanych na portalach otwartych danych stale rośnie, a miasta i instytucje ogłaszają konkursy oraz granty na rozwiązania z obszaru smart city. Stwarza to możliwość rozszerzenia systemu o nowe źródła danych oraz pozyskania finansowania na dalszy rozwój.
+
+
+\noindent\textbf{[O5] Zapotrzebowanie pasażerów na wiarygodne czasy odjazdów}\\
+Pasażerowie oczekują informacji o rzeczywistym, a nie tylko planowym czasie przyjazdu pojazdu. Szansą jest uzupełnienie bieżących pozycji pojazdów o prognozę uwzględniającą typowe opóźnienia danej linii o danej porze dnia.
+
+\subsubsection{Zagrożenia}
+
+\noindent\textbf{[T1] Silna konkurencja}\\
+Rynek aplikacji transportowych jest zdominowany przez Google Maps oraz jakdojade, które mają rozpoznawalną markę, miliony użytkowników i dostęp do tych samych danych miejskich. Przyciągnięcie pasażerów do nowego portalu jest utrudnione.
+
+\noindent\textbf{[T2] Niestabilność zewnętrznego API MPK}\\
+Endpoint pozycji pojazdów nie ma dokumentacji ani gwarancji dostępności. Przerwy w jego działaniu powodują braki w danych na żywo oraz luki w gromadzonej historii.
+
+\noindent\textbf{[T3] Bariery formalne w sprzedaży biletów}\\
+Sprzedaż biletów komunikacji miejskiej wymaga umowy z organizatorem transportu oraz spełnienia wymagań dotyczących systemów biletowych. Bez takiego porozumienia moduł biletowy może działać wyłącznie w trybie demonstracyjnym.
+
+\noindent\textbf{[T4] Zmiana formatu lub zasad udostępniania danych miejskich}\\
+Miasto może w każdej chwili zmienić format odpowiedzi endpointu, strukturę plików GTFS lub warunki licencji, a nawet wyłączyć dane źródło. Wymagałoby to przebudowy modułu ingestu i części schematu bazy danych.
+
+\noindent\textbf{[T5] Wymogi ochrony danych osobowych (RODO)}\\
+Portal przechowuje dane kont pasażerów, historię transakcji, przejazdów i wyszukiwań. Wymaga to spełnienia wymogów RODO, m.in. w zakresie zabezpieczenia danych.
+
+\noindent\textbf{[T6] Ataki hakerskie}\\
+Portal jest publicznie dostępny w internecie i przechowuje konta użytkowników oraz salda wirtualnych portfeli, co czyni go potencjalnym celem ataków. Zagrożeniem są m.in. przejęcie kont pasażerów, manipulacja saldem lub biletami, ataki typu SQL injection oraz ataki odmowy usługi (DDoS), które mogą unieruchomić portal i przerwać gromadzenie historii pozycji pojazdów.
+
+\makeatletter\providecommand*{\swotcompress}{\@minipagetrue}\makeatother
+\begin{table}[H]
+\centering
+\caption{Zestawienie czynników SWOT}
+\label{tab:analiza-swot}
+\begin{tabular}{|>{\raggedright\arraybackslash}p{0.47\textwidth}|>{\raggedright\arraybackslash}p{0.47\textwidth}|}
+\hline
+\textbf{Mocne strony (Strengths)} & \textbf{Słabe strony (Weaknesses)} \\ \hline
+\swotcompress\begin{enumerate}[label={[S\arabic*]},leftmargin=*,nosep,after=\vspace{0.3\baselineskip}]
+    \item Doświadczenie zespołu w programowaniu w języku Java
+    \item Kompetencje w projektowaniu relacyjnych baz danych
+    \item Zgrany, efektywnie współpracujący zespół
+    \item Dostęp do otwartych danych miejskich
+    \item Własna historia pozycji pojazdów
+    \item Modułowa architektura trójwarstwowa
+\end{enumerate}
+&
+\swotcompress\begin{enumerate}[label={[W\arabic*]},leftmargin=*,nosep,after=\vspace{0.3\baselineskip}]
+    \item Krótki czas realizacji
+    \item Ograniczona dyspozycyjność zespołu
+    \item Szeroki zakres funkcjonalny
+    \item Brak integracji z rzeczywistymi bramkami płatniczymi
+    \item Ryzyko przeciążenia bazy danych
+\end{enumerate}
+\\ \hline
+\textbf{Szanse (Opportunities)} & \textbf{Zagrożenia (Threats)} \\ \hline
+\swotcompress\begin{enumerate}[label={[O\arabic*]},leftmargin=*,nosep,after=\vspace{0.3\baselineskip}]
+    \item Możliwość pilotażowego wdrożenia we współpracy z miastem
+    \item Przewidywanie opóźnień na podstawie zgromadzonej historii
+    \item Raporty punktualności dla organizatora transportu
+    \item Rozwój polityki otwartych danych i programów smart city
+    \item Zapotrzebowanie pasażerów na wiarygodne czasy odjazdów
+\end{enumerate}
+&
+\swotcompress\begin{enumerate}[label={[T\arabic*]},leftmargin=*,nosep,after=\vspace{0.3\baselineskip}]
+    \item Silna konkurencja (Google Maps, jakdojade)
+    \item Niestabilność zewnętrznego API MPK
+    \item Bariery formalne w sprzedaży biletów
+    \item Zmiana formatu lub zasad udostępniania danych miejskich
+    \item Wymogi ochrony danych osobowych (RODO)
+    \item Ataki hakerskie
+\end{enumerate}
+\\ \hline
+\end{tabular}
+\end{table}
+
+\subsection{Ważność czynników SWOT}
+Każdemu czynnikowi nadano wagę odzwierciedlającą jego znaczenie dla powodzenia przedsięwzięcia. Wagi w obrębie każdej z czterech grup sumują się do 1,00 (tabela~\ref{tab:swot-wagi}).
+
+\begin{table}[H]
+\centering
+\small
+\caption{Ważność czynników SWOT}
+\label{tab:swot-wagi}
+\begin{tabular}{|c|p{0.36\textwidth}|c|p{0.36\textwidth}|}
+\hline
+\textbf{Waga} & \textbf{Czynniki wewnętrzne} & \textbf{Waga} & \textbf{Czynniki zewnętrzne} \\ \hline
+\textbf{1,00} & \textbf{Mocne strony} & \textbf{1,00} & \textbf{Szanse} \\ \hline
+0,15 & [S1] Doświadczenie zespołu w programowaniu w języku Java & 0,20 & [O1] Możliwość pilotażowego wdrożenia we współpracy z miastem \\ \hline
+0,20 & [S2] Kompetencje w projektowaniu relacyjnych baz danych & 0,25 & [O2] Przewidywanie opóźnień na podstawie zgromadzonej historii \\ \hline
+0,10 & [S3] Zgrany, efektywnie współpracujący zespół & 0,20 & [O3] Raporty punktualności dla organizatora transportu \\ \hline
+0,20 & [S4] Dostęp do otwartych danych miejskich & 0,15 & [O4] Rozwój polityki otwartych danych i programów smart city \\ \hline
+0,25 & [S5] Własna historia pozycji pojazdów & 0,20 & [O5] Zapotrzebowanie pasażerów na wiarygodne czasy odjazdów \\ \hline
+0,10 & [S6] Modułowa architektura trójwarstwowa &  &  \\ \hline
+\textbf{1,00} & \textbf{Słabe strony} & \textbf{1,00} & \textbf{Zagrożenia} \\ \hline
+0,25 & [W1] Krótki czas realizacji & 0,20 & [T1] Silna konkurencja (Google Maps, jakdojade) \\ \hline
+0,20 & [W2] Ograniczona dyspozycyjność zespołu & 0,20 & [T2] Niestabilność zewnętrznego API MPK \\ \hline
+0,20 & [W3] Szeroki zakres funkcjonalny & 0,15 & [T3] Bariery formalne w sprzedaży biletów \\ \hline
+0,15 & [W4] Brak integracji z rzeczywistymi bramkami płatniczymi & 0,15 & [T4] Zmiana formatu lub zasad udostępniania danych miejskich \\ \hline
+0,20 & [W5] Ryzyko przeciążenia bazy danych & 0,10 & [T5] Wymogi ochrony danych osobowych (RODO) \\ \hline
+ &  & 0,20 & [T6] Ataki hakerskie \\ \hline
+\end{tabular}
+\end{table}
+
+
+
+\subsection{Analiza powiązań SWOT/TOWS}
+W macierzach oceniono powiązania pomiędzy czynnikami w skali 0--2. Dla każdego wiersza i każdej kolumny wyznaczono liczbę interakcji (sumę ocen) oraz iloczyn wagi czynnika i liczby interakcji. Na tej podstawie nadano czynnikom rangi (1 -- najsilniejsze powiązania).
+
+
+\subsubsection{Analiza powiązań SWOT}
+
+\begin{table}[H]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\caption{Czy określona mocna strona pozwala wykorzystać daną szansę?}
+\label{tab:swot-so}
+\begin{tabular}{|l|c|c|c|c|c|c|c|c|c|}
+\hline
+\makecell{Mocne strony /\\ Szanse} & [O1] & [O2] & [O3] & [O4] & [O5] & Waga & \makecell{Liczba\\interakcji} & \makecell{Iloczyn wag\\i interakcji} & Ranga \\ \hline
+[S1] & 1 & 2 & 2 & 1 & 1 & 0,15 & 7 & 1,05 & 4 \\ \hline
+[S2] & 1 & 2 & 2 & 1 & 1 & 0,20 & 7 & 1,40 & 2 \\ \hline
+[S3] & 0 & 1 & 1 & 0 & 0 & 0,10 & 2 & 0,20 & 6 \\ \hline
+[S4] & 1 & 1 & 1 & 2 & 1 & 0,20 & 6 & 1,20 & 3 \\ \hline
+[S5] & 2 & 2 & 2 & 1 & 2 & 0,25 & 9 & 2,25 & 1 \\ \hline
+[S6] & 1 & 1 & 1 & 1 & 0 & 0,10 & 4 & 0,40 & 5 \\ \hline
+Waga & 0,20 & 0,25 & 0,20 & 0,15 & 0,20 & \multicolumn{4}{c|}{} \\ \hline
+Liczba interakcji & 6 & 9 & 9 & 6 & 5 & \multicolumn{4}{c|}{} \\ \hline
+\makecell[l]{Iloczyn wag\\i interakcji} & 1,20 & 2,25 & 1,80 & 0,90 & 1,00 & \multicolumn{4}{c|}{} \\ \hline
+Ranga & 3 & 1 & 2 & 5 & 4 & \multicolumn{4}{c|}{} \\ \hline
+\multicolumn{6}{|r|}{Suma interakcji} & \multicolumn{4}{c|}{70} \\ \hline
+\multicolumn{6}{|r|}{Suma iloczynów} & \multicolumn{4}{c|}{13,65} \\ \hline
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\caption{Czy określona mocna strona pozwala ograniczyć dane zagrożenie?}
+\label{tab:swot-st}
+\begin{tabular}{|l|c|c|c|c|c|c|c|c|c|c|}
+\hline
+\makecell{Mocne strony /\\ Zagrożenia} & [T1] & [T2] & [T3] & [T4] & [T5] & [T6] & Waga & \makecell{Liczba\\interakcji} & \makecell{Iloczyn wag\\i interakcji} & Ranga \\ \hline
+[S1] & 0 & 2 & 0 & 1 & 1 & 1 & 0,15 & 5 & 0,75 & 2 \\ \hline
+[S2] & 0 & 2 & 0 & 1 & 1 & 1 & 0,20 & 5 & 1,00 & 1 \\ \hline
+[S3] & 0 & 0 & 0 & 0 & 0 & 0 & 0,10 & 0 & 0,00 & 5 \\ \hline
+[S4] & 0 & 0 & 0 & 0 & 0 & 0 & 0,20 & 0 & 0,00 & 5 \\ \hline
+[S5] & 2 & 1 & 0 & 0 & 0 & 0 & 0,25 & 3 & 0,75 & 2 \\ \hline
+[S6] & 0 & 1 & 1 & 2 & 1 & 1 & 0,10 & 6 & 0,60 & 4 \\ \hline
+Waga & 0,20 & 0,20 & 0,15 & 0,15 & 0,10 & 0,20 & \multicolumn{4}{c|}{} \\ \hline
+Liczba interakcji & 2 & 6 & 1 & 4 & 3 & 3 & \multicolumn{4}{c|}{} \\ \hline
+\makecell[l]{Iloczyn wag\\i interakcji} & 0,40 & 1,20 & 0,15 & 0,60 & 0,30 & 0,60 & \multicolumn{4}{c|}{} \\ \hline
+Ranga & 4 & 1 & 6 & 2 & 5 & 2 & \multicolumn{4}{c|}{} \\ \hline
+\multicolumn{7}{|r|}{Suma interakcji} & \multicolumn{4}{c|}{38} \\ \hline
+\multicolumn{7}{|r|}{Suma iloczynów} & \multicolumn{4}{c|}{6,35} \\ \hline
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\caption{Czy określona słaba strona ogranicza możliwość wykorzystania danej szansy?}
+\label{tab:swot-wo}
+\begin{tabular}{|l|c|c|c|c|c|c|c|c|c|}
+\hline
+\makecell{Słabe strony /\\ Szanse} & [O1] & [O2] & [O3] & [O4] & [O5] & Waga & \makecell{Liczba\\interakcji} & \makecell{Iloczyn wag\\i interakcji} & Ranga \\ \hline
+[W1] & 1 & 2 & 1 & 0 & 1 & 0,25 & 5 & 1,25 & 1 \\ \hline
+[W2] & 1 & 1 & 1 & 0 & 0 & 0,20 & 3 & 0,60 & 3 \\ \hline
+[W3] & 0 & 1 & 1 & 0 & 0 & 0,20 & 2 & 0,40 & 4 \\ \hline
+[W4] & 2 & 0 & 0 & 0 & 0 & 0,15 & 2 & 0,30 & 5 \\ \hline
+[W5] & 1 & 2 & 1 & 0 & 1 & 0,20 & 5 & 1,00 & 2 \\ \hline
+Waga & 0,20 & 0,25 & 0,20 & 0,15 & 0,20 & \multicolumn{4}{c|}{} \\ \hline
+Liczba interakcji & 5 & 6 & 4 & 0 & 2 & \multicolumn{4}{c|}{} \\ \hline
+\makecell[l]{Iloczyn wag\\i interakcji} & 1,00 & 1,50 & 0,80 & 0,00 & 0,40 & \multicolumn{4}{c|}{} \\ \hline
+Ranga & 2 & 1 & 3 & 5 & 4 & \multicolumn{4}{c|}{} \\ \hline
+\multicolumn{6}{|r|}{Suma interakcji} & \multicolumn{4}{c|}{34} \\ \hline
+\multicolumn{6}{|r|}{Suma iloczynów} & \multicolumn{4}{c|}{7,25} \\ \hline
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\caption{Czy określona słaba strona potęguje dane zagrożenie?}
+\label{tab:swot-wt}
+\begin{tabular}{|l|c|c|c|c|c|c|c|c|c|c|}
+\hline
+\makecell{Słabe strony /\\ Zagrożenia} & [T1] & [T2] & [T3] & [T4] & [T5] & [T6] & Waga & \makecell{Liczba\\interakcji} & \makecell{Iloczyn wag\\i interakcji} & Ranga \\ \hline
+[W1] & 1 & 1 & 0 & 1 & 1 & 2 & 0,25 & 6 & 1,50 & 1 \\ \hline
+[W2] & 1 & 0 & 0 & 1 & 0 & 1 & 0,20 & 3 & 0,60 & 2 \\ \hline
+[W3] & 0 & 0 & 0 & 0 & 1 & 1 & 0,20 & 2 & 0,40 & 5 \\ \hline
+[W4] & 1 & 0 & 2 & 0 & 0 & 0 & 0,15 & 3 & 0,45 & 4 \\ \hline
+[W5] & 1 & 1 & 0 & 0 & 0 & 1 & 0,20 & 3 & 0,60 & 2 \\ \hline
+Waga & 0,20 & 0,20 & 0,15 & 0,15 & 0,10 & 0,20 & \multicolumn{4}{c|}{} \\ \hline
+Liczba interakcji & 4 & 2 & 2 & 2 & 2 & 5 & \multicolumn{4}{c|}{} \\ \hline
+\makecell[l]{Iloczyn wag\\i interakcji} & 0,80 & 0,40 & 0,30 & 0,30 & 0,20 & 1,00 & \multicolumn{4}{c|}{} \\ \hline
+Ranga & 2 & 3 & 4 & 4 & 6 & 1 & \multicolumn{4}{c|}{} \\ \hline
+\multicolumn{7}{|r|}{Suma interakcji} & \multicolumn{4}{c|}{34} \\ \hline
+\multicolumn{7}{|r|}{Suma iloczynów} & \multicolumn{4}{c|}{6,55} \\ \hline
+\end{tabular}
+\end{table}
+
+
+
+\subsubsection{Analiza powiązań TOWS}
+
+\begin{table}[H]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\caption{Czy określona szansa potęguje daną mocną stronę?}
+\label{tab:swot-os}
+\begin{tabular}{|l|c|c|c|c|c|c|c|c|c|c|}
+\hline
+\makecell{Szanse /\\ Mocne strony} & [S1] & [S2] & [S3] & [S4] & [S5] & [S6] & Waga & \makecell{Liczba\\interakcji} & \makecell{Iloczyn wag\\i interakcji} & Ranga \\ \hline
+[O1] & 1 & 1 & 1 & 2 & 2 & 1 & 0,20 & 8 & 1,60 & 2 \\ \hline
+[O2] & 1 & 2 & 0 & 1 & 2 & 1 & 0,25 & 7 & 1,75 & 1 \\ \hline
+[O3] & 1 & 2 & 0 & 1 & 2 & 0 & 0,20 & 6 & 1,20 & 3 \\ \hline
+[O4] & 0 & 1 & 0 & 2 & 1 & 1 & 0,15 & 5 & 0,75 & 4 \\ \hline
+[O5] & 0 & 0 & 0 & 1 & 2 & 0 & 0,20 & 3 & 0,60 & 5 \\ \hline
+Waga & 0,15 & 0,20 & 0,10 & 0,20 & 0,25 & 0,10 & \multicolumn{4}{c|}{} \\ \hline
+Liczba interakcji & 3 & 6 & 1 & 7 & 9 & 3 & \multicolumn{4}{c|}{} \\ \hline
+\makecell[l]{Iloczyn wag\\i interakcji} & 0,45 & 1,20 & 0,10 & 1,40 & 2,25 & 0,30 & \multicolumn{4}{c|}{} \\ \hline
+Ranga & 4 & 3 & 6 & 2 & 1 & 5 & \multicolumn{4}{c|}{} \\ \hline
+\multicolumn{7}{|r|}{Suma interakcji} & \multicolumn{4}{c|}{58} \\ \hline
+\multicolumn{7}{|r|}{Suma iloczynów} & \multicolumn{4}{c|}{11,60} \\ \hline
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\caption{Czy określone zagrożenie ogranicza daną mocną stronę?}
+\label{tab:swot-ts}
+\begin{tabular}{|l|c|c|c|c|c|c|c|c|c|c|}
+\hline
+\makecell{Zagrożenia /\\ Mocne strony} & [S1] & [S2] & [S3] & [S4] & [S5] & [S6] & Waga & \makecell{Liczba\\interakcji} & \makecell{Iloczyn wag\\i interakcji} & Ranga \\ \hline
+[T1] & 0 & 0 & 0 & 1 & 1 & 0 & 0,20 & 2 & 0,40 & 3 \\ \hline
+[T2] & 0 & 0 & 0 & 2 & 2 & 0 & 0,20 & 4 & 0,80 & 2 \\ \hline
+[T3] & 0 & 0 & 0 & 0 & 0 & 1 & 0,15 & 1 & 0,15 & 6 \\ \hline
+[T4] & 1 & 1 & 0 & 2 & 2 & 0 & 0,15 & 6 & 0,90 & 1 \\ \hline
+[T5] & 1 & 1 & 0 & 0 & 0 & 1 & 0,10 & 3 & 0,30 & 5 \\ \hline
+[T6] & 0 & 1 & 0 & 0 & 1 & 0 & 0,20 & 2 & 0,40 & 3 \\ \hline
+Waga & 0,15 & 0,20 & 0,10 & 0,20 & 0,25 & 0,10 & \multicolumn{4}{c|}{} \\ \hline
+Liczba interakcji & 2 & 3 & 0 & 5 & 6 & 2 & \multicolumn{4}{c|}{} \\ \hline
+\makecell[l]{Iloczyn wag\\i interakcji} & 0,30 & 0,60 & 0,00 & 1,00 & 1,50 & 0,20 & \multicolumn{4}{c|}{} \\ \hline
+Ranga & 4 & 3 & 6 & 2 & 1 & 5 & \multicolumn{4}{c|}{} \\ \hline
+\multicolumn{7}{|r|}{Suma interakcji} & \multicolumn{4}{c|}{36} \\ \hline
+\multicolumn{7}{|r|}{Suma iloczynów} & \multicolumn{4}{c|}{6,55} \\ \hline
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\caption{Czy określona szansa pozwala osłabić (przezwyciężyć) daną słabą stronę?}
+\label{tab:swot-ow}
+\begin{tabular}{|l|c|c|c|c|c|c|c|c|c|}
+\hline
+\makecell{Szanse /\\ Słabe strony} & [W1] & [W2] & [W3] & [W4] & [W5] & Waga & \makecell{Liczba\\interakcji} & \makecell{Iloczyn wag\\i interakcji} & Ranga \\ \hline
+[O1] & 0 & 0 & 1 & 2 & 1 & 0,20 & 4 & 0,80 & 1 \\ \hline
+[O2] & 0 & 0 & 0 & 0 & 1 & 0,25 & 1 & 0,25 & 3 \\ \hline
+[O3] & 0 & 0 & 0 & 0 & 1 & 0,20 & 1 & 0,20 & 4 \\ \hline
+[O4] & 1 & 1 & 0 & 1 & 1 & 0,15 & 4 & 0,60 & 2 \\ \hline
+[O5] & 0 & 0 & 1 & 0 & 0 & 0,20 & 1 & 0,20 & 4 \\ \hline
+Waga & 0,25 & 0,20 & 0,20 & 0,15 & 0,20 & \multicolumn{4}{c|}{} \\ \hline
+Liczba interakcji & 1 & 1 & 2 & 3 & 4 & \multicolumn{4}{c|}{} \\ \hline
+\makecell[l]{Iloczyn wag\\i interakcji} & 0,25 & 0,20 & 0,40 & 0,45 & 0,80 & \multicolumn{4}{c|}{} \\ \hline
+Ranga & 4 & 5 & 3 & 2 & 1 & \multicolumn{4}{c|}{} \\ \hline
+\multicolumn{6}{|r|}{Suma interakcji} & \multicolumn{4}{c|}{22} \\ \hline
+\multicolumn{6}{|r|}{Suma iloczynów} & \multicolumn{4}{c|}{4,15} \\ \hline
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\caption{Czy określone zagrożenie wzmacnia daną słabą stronę?}
+\label{tab:swot-tw}
+\begin{tabular}{|l|c|c|c|c|c|c|c|c|c|}
+\hline
+\makecell{Zagrożenia /\\ Słabe strony} & [W1] & [W2] & [W3] & [W4] & [W5] & Waga & \makecell{Liczba\\interakcji} & \makecell{Iloczyn wag\\i interakcji} & Ranga \\ \hline
+[T1] & 1 & 0 & 1 & 1 & 0 & 0,20 & 3 & 0,60 & 2 \\ \hline
+[T2] & 1 & 1 & 0 & 0 & 1 & 0,20 & 3 & 0,60 & 2 \\ \hline
+[T3] & 0 & 0 & 0 & 2 & 0 & 0,15 & 2 & 0,30 & 5 \\ \hline
+[T4] & 1 & 1 & 0 & 0 & 0 & 0,15 & 2 & 0,30 & 5 \\ \hline
+[T5] & 1 & 0 & 1 & 1 & 1 & 0,10 & 4 & 0,40 & 4 \\ \hline
+[T6] & 1 & 0 & 1 & 0 & 2 & 0,20 & 4 & 0,80 & 1 \\ \hline
+Waga & 0,25 & 0,20 & 0,20 & 0,15 & 0,20 & \multicolumn{4}{c|}{} \\ \hline
+Liczba interakcji & 5 & 2 & 3 & 4 & 4 & \multicolumn{4}{c|}{} \\ \hline
+\makecell[l]{Iloczyn wag\\i interakcji} & 1,25 & 0,40 & 0,60 & 0,60 & 0,80 & \multicolumn{4}{c|}{} \\ \hline
+Ranga & 1 & 5 & 3 & 3 & 2 & \multicolumn{4}{c|}{} \\ \hline
+\multicolumn{6}{|r|}{Suma interakcji} & \multicolumn{4}{c|}{36} \\ \hline
+\multicolumn{6}{|r|}{Suma iloczynów} & \multicolumn{4}{c|}{6,65} \\ \hline
+\end{tabular}
+\end{table}
+
+
+
+\subsection{Wnioski oraz wybór strategii i uzasadnienie}
+Wyniki zbiorcze analizy SWOT/TOWS przedstawiono w tabelach~\ref{tab:swot-zbiorcze} i~\ref{tab:swot-strategia}.
+
+\begin{table}[H]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\caption{Wyniki zbiorcze analizy SWOT/TOWS}
+\label{tab:swot-zbiorcze}
+\begin{tabular}{|l|c|c|c|c|c|c|}
+\hline
+ & \multicolumn{2}{c|}{\makecell{Wyniki\\analizy SWOT}} & \multicolumn{2}{c|}{\makecell{Wyniki\\analizy TOWS}} & \multicolumn{2}{c|}{\makecell{Zestawienie\\zbiorcze}} \\ \hline
+Kombinacja & \makecell{Suma\\interakcji} & \makecell{Suma\\iloczynów} & \makecell{Suma\\interakcji} & \makecell{Suma\\iloczynów} & \makecell{Suma\\interakcji} & \makecell{Suma\\iloczynów} \\ \hline
+Mocne strony [S] / Szanse [O] & 70 & 13,65 & 58 & 11,60 & \textbf{128} & \textbf{25,25} \\ \hline
+Mocne strony [S] / Zagrożenia [T] & 38 & 6,35 & 36 & 6,55 & \textbf{74} & \textbf{12,90} \\ \hline
+Słabe strony [W] / Szanse [O] & 34 & 7,25 & 22 & 4,15 & \textbf{56} & \textbf{11,40} \\ \hline
+Słabe strony [W] / Zagrożenia [T] & 34 & 6,55 & 36 & 6,65 & \textbf{70} & \textbf{13,20} \\ \hline
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\caption{Wyniki analizy strategicznej i wybór strategii}
+\label{tab:swot-strategia}
+\begin{tabular}{|l|c|c|}
+\hline
+ & \textbf{Szanse} & \textbf{Zagrożenia} \\ \hline
+\textbf{Mocne strony} & \makecell{\textbf{Strategia agresywna}\\Liczba interakcji: 128\\Ważona liczba interakcji: 25,25} & \makecell{\textbf{Strategia konserwatywna}\\Liczba interakcji: 74\\Ważona liczba interakcji: 12,90} \\ \hline
+\textbf{Słabe strony} & \makecell{\textbf{Strategia konkurencyjna}\\Liczba interakcji: 56\\Ważona liczba interakcji: 11,40} & \makecell{\textbf{Strategia defensywna}\\Liczba interakcji: 70\\Ważona liczba interakcji: 13,20} \\ \hline
+\end{tabular}
+\end{table}
+
+
+W analizowanym przypadku należy przyjąć strategię agresywną, polegającą na maksymalnym wykorzystaniu powiązań występujących między mocnymi stronami przedsięwzięcia i szansami generowanymi przez otoczenie. Kombinacja mocnych stron i szans uzyskała zdecydowanie najwyższy wynik zarówno w analizie SWOT, jak i TOWS.
+
+Należy stwierdzić, że zespół powinien skupić się na wykorzystaniu szans w postaci przewidywania opóźnień na podstawie zgromadzonej historii, raportów punktualności dla organizatora transportu oraz pilotażowego wdrożenia we współpracy z miastem. Pozwalają na to posiadane mocne strony, w szczególności własna historia pozycji pojazdów, kompetencje w projektowaniu relacyjnych baz danych oraz dostęp do otwartych danych miejskich, które uzyskały najwyższe rangi w macierzach powiązań.
+
+Ważne jest także wykorzystanie zapotrzebowania pasażerów na wiarygodne czasy odjazdów. Projekt nie powinien rywalizować z Google Maps i jakdojade o masowego użytkownika, lecz skupić się na funkcjach opartych na własnej historii opóźnień.
+
+Nie można jednak zupełnie zapominać o słabych stronach i zagrożeniach. Najsilniej ograniczającą słabością jest krótki czas realizacji, dlatego zakres prac należy uszeregować według priorytetów: w pierwszej kolejności moduł ingestu i baza historyczna, następnie moduł pasażera, a w dalszej kolejności panele kontrolera i administratora. Aby ograniczyć skutki niestabilności API MPK i zmian formatu danych, moduł ingestu powinien walidować pobierane dane i rejestrować przerwy w ich dostępności. Moduł biletowy zostanie zrealizowany jako wewnętrzny wirtualny portfel, który w razie porozumienia z miastem można zastąpić integracją z rzeczywistą bramką płatniczą. Zagrożenie atakami hakerskimi należy ograniczać od początku realizacji, stosując sprawdzone mechanizmy uwierzytelniania i kontroli uprawnień, zapytania parametryzowane, transakcyjne operacje na saldzie portfela oraz regularne aktualizacje zależności.

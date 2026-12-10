@@ -1,0 +1,362 @@
+// ==========================================
+// ENUMY
+// ==========================================
+
+Enum "user_role" {
+  "passenger"
+  "inspector"
+  "admin"
+}
+
+Enum "import_status" {
+  "in_progress"
+  "success"
+  "failed"
+}
+
+Enum "transaction_type" {
+  "top_up"
+  "ticket_purchase"
+  "refund"
+  "penalty_payment"
+}
+
+Enum "penalty_status" {
+  "unpaid"
+  "paid"
+  "appealed"
+  "cancelled"
+}
+
+// ==========================================
+// SŁOWNIKI
+// ==========================================
+
+Table "vehicle_types" {
+  "code" text [pk] // 'tram', 'metro', 'bus'
+  "name" text [not null]
+  "gtfs_route_type" integer [unique] // 0=tram, 1=metro, 3=bus
+}
+
+// ==========================================
+// 1. ROZKŁADY JAZDY (GTFS) I POZYCJE GPS
+// ==========================================
+
+Table "gtfs_imports" {
+  "import_id" bigserial [pk, increment]
+  "fetched_at" timestamptz [not null, default: `now()`]
+  "checksum" text [not null]
+  "status" import_status [not null, default: 'in_progress']
+  "error_message" text
+}
+
+Table "routes" {
+  "route_id" text [pk]
+  "short_name" text [not null]
+  "long_name" text
+  "vehicle_type_code" text [not null]
+  "is_active" boolean [not null, default: true]
+  "last_import_id" bigint [not null]
+}
+
+Table "services" {
+  "service_id" text [pk]
+  "description" text
+}
+
+Table "service_dates" {
+  "service_id" text [not null]
+  "service_date" date [not null]
+
+  Indexes {
+    (service_id, service_date) [pk]
+    (service_date) [name: "idx_service_dates_service_date"]
+  }
+}
+
+Table "trips" {
+  "trip_id" text [pk]
+  "route_id" text [not null]
+  "service_id" text [not null]
+  "direction_id" smallint [not null, default: 0]
+  "trip_headsign" text
+  "is_active" boolean [not null, default: true]
+  "last_import_id" bigint [not null]
+
+  Indexes {
+    (route_id, service_id, is_active) [name: "idx_trips_route_service_active"]
+  }
+}
+
+Table "stops" {
+  "stop_id" text [pk]
+  "parent_station" text
+  "stop_name" text [not null]
+  "stop_lat" doubleprecision [not null]
+  "stop_lon" doubleprecision [not null]
+  "is_active" boolean [not null, default: true]
+  "last_import_id" bigint [not null]
+
+  Indexes {
+    (stop_lat, stop_lon) [name: "idx_stops_lat_lon"]
+  }
+}
+
+Table "stop_times" {
+  "trip_id" text [not null]
+  "stop_sequence" integer [not null]
+  "stop_id" text [not null]
+  "arrival_time" interval
+  "departure_time" interval
+
+  Indexes {
+    (trip_id, stop_sequence) [pk]
+    (stop_id) [name: "idx_stop_times_stop_id"]
+  }
+}
+
+Table "route_shapes" {
+  "route_id" text [not null]
+  "direction_id" smallint [not null]
+  "points_json" text [not null]
+  "last_import_id" bigint
+
+  Indexes {
+    (route_id, direction_id) [pk]
+  }
+}
+
+Table "route_stops" {
+  "route_id" text [not null]
+  "stop_id" text [not null]
+  "direction_id" smallint [not null]
+  "stop_sequence" integer
+  "headsign" text
+
+  Indexes {
+    (route_id, stop_id, direction_id) [pk]
+    (stop_id) [name: "idx_route_stops_stop_id"]
+    (route_id, direction_id, stop_sequence) [name: "idx_route_stops_route_direction"]
+  }
+}
+
+// Bieżący stan aktywnych pojazdów (nadpisywany UPSERT-em po polu "k" z API MPK)
+Table "active_vehicles" {
+  "mpk_course_id" bigint [pk]
+  "line" text [not null]
+  "vehicle_type_code" text [not null]
+  "lat" doubleprecision [not null] // pole "x" z API MPK
+  "lon" doubleprecision [not null] // pole "y" z API MPK
+  "route_id" text
+  "trip_id" text
+  "next_stop_id" text
+  "direction_id" smallint
+  "headsign" text
+  "updated_at" timestamptz [not null]
+
+  Indexes {
+    (line) [name: "idx_active_vehicles_line"]
+    (trip_id) [name: "idx_active_vehicles_trip_id"]
+    (next_stop_id) [name: "idx_active_vehicles_next_stop_id"]
+    (updated_at) [name: "idx_active_vehicles_updated_at"]
+  }
+}
+
+// Archiwum odczytów GPS (historia przejazdów)
+Table "vehicle_positions" {
+  "position_id" bigserial [pk, increment]
+  "mpk_course_id" bigint [not null]
+  "line" text [not null]
+  "vehicle_type_code" text [not null]
+  "lat" doubleprecision [not null] // pole "x" z API MPK
+  "lon" doubleprecision [not null] // pole "y" z API MPK
+  "route_id" text
+  "trip_id" text
+  "fetched_at" timestamptz [not null]
+
+  Indexes {
+    (mpk_course_id, fetched_at) [name: "idx_vehicle_positions_course_fetched"]
+    (line, fetched_at) [name: "idx_vehicle_positions_line_fetched"]
+  }
+}
+
+// ==========================================
+// 2. UŻYTKOWNICY I PERSONALIZACJA
+// ==========================================
+
+Table "users" {
+  "user_id" bigserial [pk, increment]
+  "email" text [unique, not null]
+  "password_hash" text [not null]
+  "role" user_role [not null, default: 'passenger']
+  "wallet_balance" numeric(10,2) [not null, default: 0]
+}
+
+Table "user_sessions" {
+  "token_hash" text [pk]
+  "user_id" bigint [not null]
+  "created_at" timestamptz [not null, default: `now()`]
+  "expires_at" timestamptz [not null]
+
+  Indexes {
+    (user_id) [name: "idx_user_sessions_user_id"]
+    (expires_at) [name: "idx_user_sessions_expires_at"]
+  }
+}
+
+Table "favorite_stops" {
+  "user_id" bigint [not null]
+  "stop_id" text [not null]
+
+  Indexes {
+    (user_id, stop_id) [pk]
+  }
+}
+
+Table "search_history" {
+  "search_id" bigserial [pk, increment]
+  "user_id" bigint [not null]
+  "query" text [not null]
+  "searched_at" timestamptz [not null, default: `now()`]
+
+  Indexes {
+    (user_id, searched_at) [name: "idx_search_history_user_searched"]
+  }
+}
+
+// ==========================================
+// 3. BILETY I PORTFEL
+// ==========================================
+
+Table "ticket_types" {
+  "ticket_type_id" bigserial [pk, increment]
+  "name" text [not null]
+  "price" numeric(10,2) [not null]
+  "validity_minutes" integer [not null]
+  "is_active" boolean [not null, default: true]
+}
+
+Table "purchased_tickets" {
+  "ticket_id" bigserial [pk, increment]
+  "user_id" bigint [not null]
+  "ticket_type_id" bigint [not null]
+  "validated_route_id" text
+  "validated_route_short_name" text
+  "code" text [unique, not null]
+  "price_paid" numeric(10,2) [not null]
+  "purchased_at" timestamptz [not null, default: `now()`]
+  "validated_at" timestamptz
+  "expires_at" timestamptz
+
+  Indexes {
+    (user_id) [name: "idx_purchased_tickets_user_id"]
+    (expires_at) [name: "idx_purchased_tickets_expires_at"]
+  }
+}
+
+// ==========================================
+// 4. KONTROLE BILETÓW I MANDATY
+// ==========================================
+
+Table "inspections" {
+  "inspection_id" bigserial [pk, increment]
+  "inspector_id" bigint [not null]
+  "ticket_id" bigint
+  "route_id" text
+  "route_short_name" text
+  "inspected_at" timestamptz [not null, default: `now()`]
+  "is_valid" boolean [not null]
+
+  Indexes {
+    (inspector_id, inspected_at) [name: "idx_inspections_inspector_at"]
+    (ticket_id) [name: "idx_inspections_ticket_id"]
+  }
+}
+
+Table "penalties" {
+  "penalty_id" bigserial [pk, increment]
+  "inspection_id" bigint [unique, not null]
+  "user_id" bigint
+  "penalty_number" text [unique, not null]
+  "offender_full_name" text
+  "offender_document_id" text
+  "amount" numeric(10,2) [not null]
+  "status" penalty_status [not null, default: 'unpaid']
+  "due_date" timestamptz [not null]
+  "issued_at" timestamptz [not null, default: `now()`]
+
+  Indexes {
+    (user_id) [name: "idx_penalties_user_id"]
+    (status, due_date) [name: "idx_penalties_status_due"]
+  }
+}
+
+Table "wallet_transactions" {
+  "transaction_id" bigserial [pk, increment]
+  "user_id" bigint [not null]
+  "type" transaction_type [not null]
+  "ticket_id" bigint
+  "penalty_id" bigint
+  "amount" numeric(10,2) [not null]
+  "created_at" timestamptz [not null, default: `now()`]
+
+  Indexes {
+    (user_id, created_at) [name: "idx_wallet_transactions_user_created"]
+  }
+}
+
+// ==========================================
+// RELACJE (KLUCZE OBCE)
+// ==========================================
+
+// GTFS i GPS
+Ref: "gtfs_imports"."import_id" < "routes"."last_import_id"
+Ref: "gtfs_imports"."import_id" < "trips"."last_import_id"
+Ref: "gtfs_imports"."import_id" < "stops"."last_import_id"
+Ref: "gtfs_imports"."import_id" < "route_shapes"."last_import_id"
+
+Ref: "routes"."route_id" < "trips"."route_id"
+Ref: "routes"."route_id" < "route_shapes"."route_id" [delete: cascade]
+Ref: "routes"."route_id" < "route_stops"."route_id" [delete: cascade]
+Ref: "stops"."stop_id" < "route_stops"."stop_id" [delete: cascade]
+
+Ref: "trips"."trip_id" < "stop_times"."trip_id" [delete: cascade]
+Ref: "stops"."stop_id" < "stop_times"."stop_id" [delete: restrict]
+Ref: "stops"."stop_id" < "stops"."parent_station" [delete: set null]
+
+Ref: "routes"."route_id" < "active_vehicles"."route_id" [delete: set null]
+Ref: "trips"."trip_id" < "active_vehicles"."trip_id" [delete: set null]
+Ref: "stops"."stop_id" < "active_vehicles"."next_stop_id" [delete: set null]
+
+Ref: "routes"."route_id" < "vehicle_positions"."route_id" [delete: set null]
+Ref: "trips"."trip_id" < "vehicle_positions"."trip_id" [delete: set null]
+
+Ref: "services"."service_id" < "service_dates"."service_id" [delete: cascade]
+Ref: "services"."service_id" < "trips"."service_id" [delete: restrict]
+
+Ref: "vehicle_types"."code" < "routes"."vehicle_type_code" [delete: restrict]
+Ref: "vehicle_types"."code" < "active_vehicles"."vehicle_type_code" [delete: restrict]
+Ref: "vehicle_types"."code" < "vehicle_positions"."vehicle_type_code" [delete: restrict]
+
+// Użytkownicy
+Ref: "users"."user_id" < "user_sessions"."user_id" [delete: cascade]
+Ref: "users"."user_id" < "favorite_stops"."user_id" [delete: cascade]
+Ref: "stops"."stop_id" < "favorite_stops"."stop_id" [delete: cascade]
+Ref: "users"."user_id" < "search_history"."user_id" [delete: cascade]
+
+// Bilety i portfel
+Ref: "users"."user_id" < "purchased_tickets"."user_id" [delete: restrict]
+Ref: "ticket_types"."ticket_type_id" < "purchased_tickets"."ticket_type_id" [delete: restrict]
+Ref: "routes"."route_id" < "purchased_tickets"."validated_route_id" [delete: set null]
+
+Ref: "users"."user_id" < "wallet_transactions"."user_id" [delete: restrict]
+Ref: "purchased_tickets"."ticket_id" < "wallet_transactions"."ticket_id" [delete: restrict]
+Ref: "penalties"."penalty_id" < "wallet_transactions"."penalty_id" [delete: restrict]
+
+// Kontrole i mandaty
+Ref: "users"."user_id" < "inspections"."inspector_id" [delete: restrict]
+Ref: "purchased_tickets"."ticket_id" < "inspections"."ticket_id" [delete: set null]
+Ref: "routes"."route_id" < "inspections"."route_id" [delete: set null]
+
+Ref: "inspections"."inspection_id" - "penalties"."inspection_id" [delete: restrict]
+Ref: "users"."user_id" < "penalties"."user_id" [delete: set null]
