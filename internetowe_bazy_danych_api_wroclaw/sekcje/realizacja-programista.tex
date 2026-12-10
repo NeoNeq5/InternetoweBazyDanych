@@ -499,7 +499,7 @@ Kontrolę dostępu opartą na rolach egzekwuje konfiguracja \code{SecurityConfig
 \medskip
 
 \paragraph{Transakcyjność portfela, biletów i~mandatów.}
-Operacje finansowe w~serwisie \code{PassengerAccountService} (doładowanie, zakup biletu, opłata mandatu) wykonywane są w~ramach pojedynczej transakcji \code{@Transactional} z~blokadą pesymistyczną rekordu użytkownika (\code{SELECT ... FOR UPDATE} w~\code{UserRepository}), co eliminuje ryzyko podwójnego wydania środków przy równoczesnych żądaniach. Każda zmiana salda generuje odpowiadający wpis w~\code{wallet\_transactions}, a~kupiony bilet zapamiętuje cenę w~kolumnie \code{price\_paid}, uniezależniając historyczne zakupy od późniejszych zmian w~\code{ticket\_types}. Fragment logiki zakupu biletu w~\code{PassengerAccountService}:
+Operacje finansowe (doładowanie, zakup biletu, opłata mandatu) realizowane w~klasie \code{PassengerAccountService} wykonywane są w~ramach pojedynczej transakcji \code{@Transactional} z~blokadą pesymistyczną rekordu użytkownika (\code{SELECT ... FOR UPDATE} w~\code{UserRepository}), co eliminuje ryzyko podwójnego wydania środków przy równoczesnych żądaniach. Każda zmiana salda generuje odpowiadający wpis w~tabeli \code{wallet\_transactions}, a~kupiony bilet zapamiętuje cenę w~kolumnie \code{price\_paid}, uniezależniając historyczne zakupy od późniejszych zmian w~\code{ticket\_types}. Poniżej przedstawiono fragment logiki zakupu biletu:
 
 \medskip
 \noindent\begin{minipage}{\textwidth}
