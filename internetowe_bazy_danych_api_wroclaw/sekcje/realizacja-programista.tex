@@ -577,12 +577,12 @@ Zestaw testów backendu opiera się na JUnit~5 i~Mockito oraz obejmuje 43 testy 
 \end{itemize}
 
 \paragraph{Polecenia weryfikacyjne i~kontrola jakości kodu.}
-Każdą zmianę w~repozytorium można zweryfikować zestawem czterech powtarzalnych poleceń obejmujących warstwę backendu, statyczną kontrolę typów, analizę jakości kodu oraz budowę paczki produkcyjnej frontendu:
-\begin{itemize}\setlength\itemsep{0.2em}
-    \item \textbf{Testy backendu:} \code{cd Backend \&\& ./mvnw test} (lub \code{mvn test}). Uruchamia plugin Maven Surefire z~silnikiem JUnit~5 i~Mockito, wykonując wszystkie 43 testy jednostkowe i~integracyjne. Test \code{TransitApplicationTests} podnosi pełny kontekst Spring Boot, stosuje migracje Flyway V1--V4 na bazie PostgreSQL i~weryfikuje zgodność encji JPA z~rzeczywistym schematem bazy (\code{ddl-auto=validate}).
-    \item \textbf{Kontrola typów frontendu:} \code{cd frontend \&\& npm run typecheck}. Wywołuje kompilator TypeScript (\code{tsc --noEmit}) w~trybie ścisłym (\code{strict}), sprawdzając poprawność kontraktów DTO między klientami API (\code{src/api/}) a~komponentami i~kontekstami React bez generowania plików wyjściowych.
-    \item \textbf{Analiza statyczna frontendu:} \code{cd frontend \&\& npm run lint}. Uruchamia narzędzie ESLint z~zestawem reguł \code{typescript-eslint}, \code{eslint-plugin-react-hooks} oraz \code{eslint-plugin-react-refresh}, wykrywając nieużywane zmienne, błędne zależności hooków oraz potencjalne błędy w~cyklu życia komponentów.
-    \item \textbf{Budowa produkcyjna frontendu:} \code{cd frontend \&\& npm run build}. Wykonuje dwuetapowe sprawdzenie typów (\code{tsc -b}) i~kompilację paczki produkcyjnej w~narzędziu Vite (minifikacja JS/CSS, podział zasobów, weryfikacja brakujących importów). Paczka wynikowa ma rozmiar ok.~493~kB JS (~148~kB po kompresji gzip) oraz ~47~kB CSS (~13~kB gzip).
+Każdą zmianę w~repozytorium można zweryfikować zestawem czterech powtarzalnych poleceń:
+\begin{itemize}\setlength\itemsep{0.15em}
+    \item \textbf{Testy backendu (\code{cd Backend \&\& ./mvnw test}):} uruchamia wszystkie 43 testy jednostkowe i~integracyjne, w~tym weryfikację migracji Flyway V1--V4 i~zgodności encji JPA z~PostgreSQL.
+    \item \textbf{Kontrola typów frontendu (\code{cd frontend \&\& npm run typecheck}):} sprawdza statycznie zgodność typów TypeScript (\code{tsc --noEmit}) w~całym kodzie bez budowania paczki.
+    \item \textbf{Analiza statyczna frontendu (\code{cd frontend \&\& npm run lint}):} uruchamia ESLint w~celu wykrycia potencjalnych błędów w~kodzie i~nieprawidłowego użycia hooków Reacta.
+    \item \textbf{Budowa produkcyjna frontendu (\code{cd frontend \&\& npm run build}):} weryfikuje typy i~buduje zminifikowaną paczkę produkcyjną Vite (~148~kB JS i~~13~kB CSS po gzip).
 \end{itemize}
 
 \paragraph{Audyt jakości i~wydajności frontendu (Google Lighthouse).}
