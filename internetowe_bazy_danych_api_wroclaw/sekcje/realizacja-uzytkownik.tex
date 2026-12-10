@@ -1,0 +1,278 @@
+% Pomocnicze makro wyswietlajace zrzut interfejsu z delikatna ramka bez ryzyka Overfull hbox
+\newcommand{\uishot}[2][1.0]{%
+    {\fboxsep=0pt\fboxrule=0.4pt\fcolorbox{black!25}{white}{%
+        \includegraphics[width=\dimexpr #1\textwidth - 0.8pt\relax]{img/ui/#2}%
+    }}%
+}
+
+\subsection{Perspektywa użytkownika}
+
+Aplikacja uruchamiana jest w~przeglądarce internetowej pod adresem \texttt{http://localhost} przy wdrożeniu w~kontenerach Docker lub pod adresem \texttt{http://localhost:5173} w~lokalnym środowisku deweloperskim. Po otwarciu portalu użytkownik trafia na wspólny ekran logowania, na którym można zalogować się do konta pasażera, kontrolera lub administratora (domyślne konta startowe: \texttt{pasazer@test.com}, \texttt{kontroler@test.com} oraz \texttt{admin@test.com} z~hasłem \texttt{test1234}) albo zarejestrować nowe konto pasażera. Po zalogowaniu aplikacja automatycznie otwiera panel odpowiadający roli przypisanej użytkownikowi w~bazie, a~aktywna sesja utrzymywana jest w~pliku cookie \texttt{TRANSIT\_SESSION}. W~panelu pasażera w~górnym pasku widoczna jest nazwa aplikacji, adres zalogowanego użytkownika, bieżące saldo portfela stanowiące jednocześnie skrót do zakładki portfela, przełącznik motywu jasnego i~ciemnego z~etykietą \textit{Ciemny} lub \textit{Jasny} oraz przycisk \textit{Wyloguj}. Główna nawigacja pasażera odbywa się poprzez pięć zakładek pod nagłówkiem: \textbf{Pulpit}, \textbf{Portfel}, \textbf{Bilety}, \textbf{Mapa} oraz \textbf{Mandaty} z~licznikiem nieopłaconych mandatów.
+
+Wszystkie zrzuty ekranu zamieszczone w~niniejszej podsekcji wykonano 6~grudnia 2026~r. około godziny 22:00 na rzeczywistych danych na żywo pobieranych z~MPK Wrocław oraz rozkładu GTFS. Ze względu na wieczorną porę liczba widocznych na mapie aktywnych pojazdów oraz częstotliwość odjazdów z~przystanków odzwierciedlają aktualny ruch w~tym momencie i~zmieniają się zależnie od pory dnia.
+
+\subsubsection{Pulpit}
+
+Bezpośrednio po zalogowaniu wyświetlana jest zakładka \textbf{Pulpit}, widoczna na rys.~\ref{fig:ui-pulpit} i~pełniąca rolę skrótowego ekranu startowego pasażera. W~górnej części widoku umieszczono kartę aktywnego, skasowanego biletu, na przykładzie kodu \texttt{TR-4F29C1} ,,60 minut'' na linii~4 \textit{BISKUPIN -- OPORÓW}, ważnego do 22:19, wraz z~dużym licznikiem pozostałego czasu \textit{23 min}. Po prawej stronie prezentowane jest aktualne saldo wirtualnego portfela wynoszące 23,20~zł z~przyciskiem \textit{Doładuj} oraz karta nieopłaconego mandatu \texttt{WR/2026/10483} na kwotę 200,00~zł za przejazd linią~8, z~terminem płatności 20~grudnia i~przyciskiem \textit{Opłać}. Dolna sekcja \textbf{Odjazdy} służy do szybkiego podglądu tablicy dla ulubionego przystanku. Przed jego dodaniem wyświetla ona komunikat ,,Brak ulubionego przystanku'' oraz przycisk \textit{Dodaj przystanek}, przenoszący użytkownika na mapę sieci.
+
+\begin{figure}[H]
+\centering
+\uishot[0.82]{uc00-pulpit.png}
+\caption{Ekran startowy \textit{Pulpit} z~aktywnym biletem, skrótem do portfela i~mandatów oraz sekcją odjazdów.}
+\label{fig:ui-pulpit}
+\end{figure}
+
+\subsubsection{UC1 Logowanie i~rejestracja}
+
+Aby rozpocząć pracę z~portalem, użytkownik wypełnia formularz \textbf{Logowanie}, przedstawiony na rys.~\ref{fig:ui-uc01-logowanie}. Wpisywane hasło pozostaje zamaskowane, a~zatwierdzenie przyciskiem \textit{Zaloguj się} wywołuje endpoint \texttt{POST /api/auth/login}, weryfikuje hasło względem skrótu BCrypt w~tabeli \texttt{users}, zapisuje sesję w~\texttt{user\_sessions} i~ustawia ciasteczko \texttt{HttpOnly} \texttt{TRANSIT\_SESSION}. Dzięki temu odświeżenie strony utrzymuje zalogowanego użytkownika, a~wylogowanie przyciskiem \textit{Wyloguj} usuwa sesję w~bazie i~czyści cookie.
+
+\begin{figure}[H]
+\centering
+\uishot[0.80]{uc01-logowanie.png}
+\caption{Ekran logowania pasażera (widok układu formularza) -- UC1.}
+\label{fig:ui-uc01-logowanie}
+\end{figure}
+
+W~widoku \textbf{Rejestracja} oznaczonym etykietą \textit{NOWE KONTO} na rys.~\ref{fig:ui-uc01-rejestracja} użytkownik podaje nowy adres e-mail, na przykład \texttt{jan.nowak@pwr.edu.pl}, oraz dwukrotnie wpisuje hasło spełniające wymóg co najmniej 8~znaków. Kliknięcie \textit{Utwórz konto} wywołuje \texttt{POST /api/auth/register}, tworzy w~bazie konto z~rolą \texttt{PASSENGER} (bez możliwości samodzielnego wyboru ról uprzywilejowanych) i~automatycznie otwiera sesję w~portalu. Przycisk \textit{Powrót do logowania} pozwala wrócić do ekranu poprzedniego.
+
+\begin{figure}[H]
+\centering
+\uishot[0.80]{uc01-rejestracja-b.png}
+\caption{Formularz rejestracji nowego konta pasażera -- UC1.}
+\label{fig:ui-uc01-rejestracja}
+\end{figure}
+
+\subsubsection{UC2 Przeglądanie mapy sieci, przystanków i~tras linii}
+
+Przejście do zakładki \textbf{Mapa} otwiera pełnoekranowy widok interaktywnej mapy Wrocławia połączony z~lewym panelem sterowania \textbf{Mapa sieci}, pokazany na rys.~\ref{fig:ui-uc02-mapa}. Na podkładzie mapowym wyświetlane są białe znaczniki wszystkich aktywnych przystanków pobranych z~bazy PostgreSQL, a~panel boczny udostępnia puste pole tekstowe \textit{Przystanek}, rozwijaną listę \textit{Linia} domyślnie ustawioną na \textit{Wszystkie linie} oraz przycisk \textit{Szukaj przystanku}. Użytkownik może swobodnie przesuwać mapę, przybliżać ją przyciskami \texttt{+}/\texttt{-} lub kółkiem myszy i~wybrać dowolny przystanek bezpośrednim kliknięciem na znacznik.
+
+\begin{figure}[H]
+\centering
+\uishot[0.96]{uc02-mapa-sieci.png}
+\caption{Zakładka \textit{Mapa} z~widokiem sieci przystanków Wrocławia i~panelem wyszukiwania -- UC2.}
+\label{fig:ui-uc02-mapa}
+\end{figure}
+
+\subsubsection{UC3 Wyszukanie przystanku}
+
+Zamiast ręcznego wskazywania punktu na mapie pasażer może wpisać fragment nazwy w~polu \textit{Przystanek}, na przykład frazę ,,Grunwald'', co ilustruje rys.~\ref{fig:ui-uc03-wyszukiwanie}. Pod polem natychmiast pojawia się rozwijana lista pasujących przystanków z~bazy rozkładowej GTFS, obejmująca m.in. \textit{Grunwaldzka}, \textit{Most Grunwaldzki} i~\textit{PL.~GRUNWALDZKI}. Wybranie pozycji z~listy lub zatwierdzenie przyciskiem \textit{Szukaj przystanku} podświetla dany przystanek na mapie i~otwiera tablicę odjazdów. Widok mapy można następnie przybliżyć ręcznie kółkiem myszy lub przyciskami \texttt{+}/\texttt{-}.
+
+\begin{figure}[H]
+\centering
+\uishot[0.96]{uc03-wyszukiwanie.png}
+\caption{Podpowiedzi wyszukiwania przystanków po wpisaniu frazy ,,Grunwald'' -- UC3.}
+\label{fig:ui-uc03-wyszukiwanie}
+\end{figure}
+
+\subsubsection{UC4 Przeglądanie odjazdów z~przystanku w~oknie $\pm$7 dni}
+
+Po wybraniu przystanku, na rys.~\ref{fig:ui-uc04-odjazdy} jest to \textit{PL.~GRUNWALDZKI} o~współrzędnych geograficznych 51.11145~N, 17.06053~E, w~lewym panelu pojawia się sekcja \textbf{Najbliższe odjazdy $\cdot$ wszystkie linie} z~nagłówkiem bieżącego dnia \textit{Dziś $\cdot$ niedziela, 6~grudnia} oraz przyciskiem \textit{Dodaj do ulubionych}. Każdy wiersz prezentuje numer linii w~kolorowej etykiecie odróżniającej tramwaje i~autobusy, kierunek jazdy, planową godzinę oraz czas pozostały do odjazdu. Na zrzucie widoczne są m.in. odjazdy 10~\textit{BISKUPIN} o~22:01 za 3~min, 145~\textit{BARTOSZOWICE} o~22:04, 2~\textit{BISKUPIN} o~22:11, 4~\textit{BISKUPIN} o~22:15 oraz 115~,,WOJNÓW (Pętla)'' o~22:18. Wybrany przystanek zostaje podświetlony na mapie, której widok na zrzucie przybliżono ręcznie, a~plakietka w~prawym górnym rogu \textit{Na żywo $\cdot$ 29~pojazdów} informuje o~liczbie śledzonych pojazdów obsługujących przechodzące przez niego linie.
+
+\begin{figure}[H]
+\centering
+\uishot[0.96]{uc04-odjazdy.png}
+\caption{Tablica najbliższych odjazdów dla przystanku \textit{PL.~GRUNWALDZKI} -- UC4.}
+\label{fig:ui-uc04-odjazdy}
+\end{figure}
+
+Lista odjazdów obsługuje dynamiczne przewijanie w~zakresie do siedmiu dni wstecz oraz siedmiu dni w~przód, dociągając kolejne porcje rozkładu bezpośrednio z~API. Przewinięcie listy w~górę, widoczne na rys.~\ref{fig:ui-uc04-przewijanie-wstecz}, odsłania wyszarzone kursy, które już odjechały, opatrzone względnym znacznikiem czasu, na przykład 2~\textit{BISKUPIN} o~21:51 opisane jako \textit{9~min temu}, oddzielone od nadchodzących odjazdów wyraźnym separatorem \textbf{TERAZ}. Przewinięcie w~dół pozwala przejść przez granicę doby, jak na rys.~\ref{fig:ui-uc04-przewijanie-przod}. Po ostatnich kursach wieczornych, takich jak 10~\textit{BISKUPIN} o~23:42, pojawia się nagłówek kolejnego dnia \textit{Jutro $\cdot$ poniedziałek, 7~grudnia} wraz z~odjazdami linii nocnych, w~tym 253~\textit{Stadion Olimpijski} o~00:03 oraz 255~\textit{BARTOSZOWICE} o~00:14.
+
+\begin{figure}[H]
+\centering
+\uishot[0.86]{uc04-odjazdy-przewijanie-b.png}
+\caption{Przewinięcie tablicy odjazdów wstecz z~widocznym separatorem \textit{TERAZ} i~minionymi kursami -- UC4.}
+\label{fig:ui-uc04-przewijanie-wstecz}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\uishot[0.86]{uc04-odjazdy-przewijanie-c.png}
+\caption{Przewinięcie tablicy odjazdów w~przód przez granicę doby na kursy nocne kolejnego dnia -- UC4.}
+\label{fig:ui-uc04-przewijanie-przod}
+\end{figure}
+
+\subsubsection{UC5 Podgląd przebiegu kursu}
+
+Kliknięcie wybranego wiersza na tablicy odjazdów, na przykład tramwaju linii~2 w~kierunku \textit{BISKUPIN} z~odjazdem o~22:11 za 13~min, otwiera szczegółowy przebieg tego kursu przedstawiony na rys.~\ref{fig:ui-uc05-przebieg}. W~panelu bocznym wyświetlany jest nagłówek kursu z~przyciskiem \textit{Wróć} oraz numerowana lista wszystkich przystanków na trasie począwszy od pętli początkowej \textit{1.~KRZYKI} z~godziną 21:44 i~oznaczeniem \textit{16~min temu}. Mapa automatycznie rysuje geometrię trasy \textit{KRZYKI $\rightarrow$ BISKUPIN}, zawęża warstwę pojazdów do wybranej linii z~plakietką \textit{Na żywo $\cdot$ 5~pojazdów}, wskazując trzy pojazdy w~kierunku \textit{BISKUPIN} oraz dwa w~kierunku \textit{KRZYKI}, i~wyświetla etykiety \texttt{2~BISKUPIN}.
+
+\begin{figure}[H]
+\centering
+\uishot[0.92]{uc05-przebieg-kursu.png}
+\caption{Podgląd przebiegu wybranego kursu linii~2 z~trasą i~pojazdami na mapie -- UC5.}
+\label{fig:ui-uc05-przebieg}
+\end{figure}
+
+Przewinięcie listy przystanków kursu pozwala szybko odnaleźć przystanek wyjściowy pasażera, co pokazuje rys.~\ref{fig:ui-uc05-przebieg-przystanek}. Pozycja \textit{16.~PL.~GRUNWALDZKI} jest wyraźnie wyróżniona opisem ,,22:11 $\cdot$ wybrany przystanek'' oraz czasem \textit{za 11~min}, podczas gdy bieżące położenie rozkładowe kursu w~chwili podglądu wskazuje etykieta ,,teraz'' przy wcześniejszym przystanku \textit{11.~Bastion Sakwowy}.
+
+\begin{figure}[H]
+\centering
+\uishot[0.88]{uc05-przebieg-kursu-b.png}
+\caption{Wyróżnienie wybranego przystanku \textit{PL.~GRUNWALDZKI} na liście przystanków kursu linii~2 -- UC5.}
+\label{fig:ui-uc05-przebieg-przystanek}
+\end{figure}
+
+\subsubsection{UC6 Wybór linii i~kierunku jazdy}
+
+Aby przejrzeć pełny przebieg wybranej linii komunikacyjnej, użytkownik wybiera jej numer z~rozwijanej listy \textit{Linia} w~panelu \textbf{Mapa sieci}, na przykład \textit{7 $\cdot$ KLECINA -- POŚWIĘTNE}, jak na rys.~\ref{fig:ui-uc06-linia-kierunek}. Pod listą ulubionych pojawia się wówczas sekcja \textbf{Kierunek} z~dwoma przyciskami odpowiadającymi przeciwnym relacjom \textit{POŚWIĘTNE} oraz \textit{KLECINA}. Aktywny przycisk, na zrzucie \textit{POŚWIĘTNE}, podświetlony jest na niebiesko, a~na mapie prezentowana jest wyłącznie geometria trasy i~przystanki wybranego kierunku wraz z~aktualnymi pojazdami tej linii, obejmującymi 6~pojazdów na żywo, w~tym 2~w~kierunku \textit{POŚWIĘTNE} i~3~w~kierunku \textit{KLECINA}.
+
+\begin{figure}[H]
+\centering
+\uishot[0.95]{uc06-linia-kierunek.png}
+\caption{Filtrowanie trasy i~przystanków dla linii~7 w~wybranym kierunku \textit{POŚWIĘTNE} -- UC6.}
+\label{fig:ui-uc06-linia-kierunek}
+\end{figure}
+
+\subsubsection{UC7 Śledzenie pojazdów na żywo wraz z~kierunkiem}
+
+Podczas przeglądania wybranej linii, na rys.~\ref{fig:ui-uc07-pojazdy} jest to linia~7 po przełączeniu kierunku na \textit{KLECINA}, pojazdy poruszające się w~aktywnym kierunku wyświetlane są w~pełnym kontraście, natomiast pojazdy jadące w~stronę przeciwną pozostają przygaszone. Oba kierunki odróżniono dodatkowo stylem znaczników opisanym w~legendzie \textit{Na żywo $\cdot$ 5~pojazdów} w~prawym górnym rogu mapy. Kierunek \textit{POŚWIĘTNE} ma pełne niebieskie tło, a~kierunek \textit{KLECINA} -- białe wnętrze z~niebieską obwódką. Kliknięcie przygaszonego pojazdu jadącego w~przeciwną stronę automatycznie przełącza widok mapy i~panelu na jego kierunek.
+
+\begin{figure}[H]
+\centering
+\uishot[0.92]{uc07-pojazdy-na-zywo.png}
+\caption{Śledzenie pojazdów linii~7 na żywo z~wizualnym rozróżnieniem kierunków jazdy i~legendą -- UC7.}
+\label{fig:ui-uc07-pojazdy}
+\end{figure}
+
+Kliknięcie aktywnego znacznika pojazdu na mapie, widoczne na rys.~\ref{fig:ui-uc07-popup} po przybliżeniu okolic Dworca Nadodrze, otwiera okno ze szczegółami obejmującymi numer linii i~kierunek \texttt{7 $\rightarrow$ KLECINA}, rodzaj pojazdu z~identyfikatorem kursu \textit{Tramwaj $\cdot$ kurs \#29756895} oraz dokładny czas ostatniego odczytu \textit{aktualizacja 22:03:26}. Warstwa mapowa odświeża pozycje pojazdów automatycznie co około 10~sekund na podstawie danych gromadzonych w~bazie przez backend.
+
+\begin{figure}[H]
+\centering
+\uishot[0.88]{uc07-popup-pojazdu-b.png}
+\caption{Okno szczegółów pojazdu na żywo z~numerem kursu i~znacznikiem ostatniej aktualizacji -- UC7.}
+\label{fig:ui-uc07-popup}
+\end{figure}
+
+\subsubsection{UC8 Zarządzanie ulubionymi przystankami}
+
+Aby zapisać często używany przystanek, pasażer zaznacza go na mapie i~klika przycisk \textit{Dodaj do ulubionych} w~panelu bocznym. Po zapisaniu przystanek \textit{PL.~GRUNWALDZKI} pojawia się w~sekcji \textbf{Ulubione} w~górnej części panelu mapy, a~przycisk zmienia etykietę na \textit{Usuń z~ulubionych}, co pokazuje rys.~\ref{fig:ui-uc08-ulubione}. Zmiana jest zapisywana w~tabeli \texttt{favorite\_stops} przez endpointy \texttt{POST/DELETE /api/favorites/\{stopId\}} i~zachowywana między sesjami.
+
+\begin{figure}[H]
+\centering
+\uishot[0.90]{uc08-ulubione.png}
+\caption{Przystanek \textit{PL.~GRUNWALDZKI} dodany do sekcji \textit{Ulubione} w~panelu mapy -- UC8.}
+\label{fig:ui-uc08-ulubione}
+\end{figure}
+
+Dodanie ulubionego przystanku natychmiast zasila sekcję \textbf{Odjazdy} na ekranie głównym \textbf{Pulpit}, widoczną na rys.~\ref{fig:ui-uc08-ulubione-pulpit}. Zamiast komunikatu o~braku ulubionego przystanku wyświetlana jest przejrzysta tabela z~kolumnami \textit{Godzina}, \textit{Linia}, \textit{Pojazd}, \textit{Kierunek} oraz \textit{Za}, pobierająca bieżące dane rozkładowe z~API. Na przykładzie zrzutu widoczne są odjazdy o~22:04 autobusowej linii~145 w~kierunku \textit{BARTOSZOWICE} za 1~min oraz o~22:11 tramwajowej linii~2 w~kierunku \textit{BISKUPIN} za 8~min. Przy większej liczbie zapisanych przystanków przycisk w~prawym górnym rogu sekcji umożliwia przełączanie prezentowanej tablicy.
+
+\begin{figure}[H]
+\centering
+\uishot[0.88]{uc08-ulubione-pulpit-b.png}
+\caption{Zakładka \textit{Pulpit} z~tablicą odjazdów dla ulubionego przystanku \textit{PL.~GRUNWALDZKI} -- UC8.}
+\label{fig:ui-uc08-ulubione-pulpit}
+\end{figure}
+
+\subsubsection{UC10 Doładowanie portfela}
+
+Zakładka \textbf{Portfel}, pokazana na rys.~\ref{fig:ui-uc10-portfel}, prezentuje bieżące saldo konta, trzy przyciski szybkiego zasilenia \textit{Doładuj 20,00~zł}, \textit{50,00~zł} i~\textit{100,00~zł} oraz tabelę \textbf{Operacje} z~historią wcześniejszych transakcji z~bazy danych. Doładowanie ma charakter symulowanej wpłaty bez zewnętrznej bramki płatniczej, jednak aktualizuje kolumnę \texttt{users.wallet\_balance} oraz dopisuje rekord \texttt{top\_up} w~tabeli \texttt{wallet\_transactions} przez endpoint \texttt{POST /api/\allowbreak wallet/\allowbreak top-up}.
+
+\begin{figure}[H]
+\centering
+\uishot[0.88]{uc10-portfel.png}
+\caption{Widok zakładki \textit{Portfel} przed doładowaniem z~historią dotychczasowych operacji -- UC10.}
+\label{fig:ui-uc10-portfel}
+\end{figure}
+
+Wybranie jednej z~kwot, na przykład 50,00~zł, natychmiast zwiększa saldo w~nagłówku i~na karcie portfela do 73,20~zł, wyświetla pasek potwierdzenia ,,Portfel zwiększony o~50,00~zł.'' oraz dopisuje na szczycie tabeli nowy wpis typu \textit{Doładowanie} z~opisem \textit{Wpłata na konto} i~kwotą 50,00~zł, co przedstawia rys.~\ref{fig:ui-uc10-portfel-po}.
+
+\begin{figure}[H]
+\centering
+\uishot[0.88]{uc10-portfel-b.png}
+\caption{Zakładka \textit{Portfel} po doładowaniu kwotą 50,00~zł z~nowym wpisem w~tabeli operacji -- UC10.}
+\label{fig:ui-uc10-portfel-po}
+\end{figure}
+
+\subsubsection{UC11 Zakup biletu}
+
+W~zakładce \textbf{Bilety} po lewej stronie znajduje się tabela \textbf{Taryfa czasowa} pobierana z~tabeli \texttt{ticket\_types} (domyślnie pięć wariantów: 15~minut za 4,40~zł, 30~minut za 5,60~zł, 60~minut za 6,80~zł, 90~minut za 8,40~zł oraz 24~godziny za 16,00~zł). Kliknięcie przycisku \textit{Kup} wywołuje \texttt{POST /api/tickets/purchase}: w~jednej transakcji sprawdza saldo, obciąża portfel, generuje unikalny kod \texttt{TR-XXXXXX} i~zapisuje rekordy w~\texttt{purchased\_tickets} oraz \texttt{wallet\_transactions}. Zakupiony bilet pojawia się na górze prawego panelu \textbf{Kupione} ze statusem \textit{Nieskasowany}, listą wyboru linii z~rozkładu GTFS oraz przyciskiem \textit{Skasuj} (rys.~\ref{fig:ui-uc11-zakup}).
+
+\begin{figure}[H]
+\centering
+\uishot[0.95]{uc11-zakup-biletu.png}
+\caption{Zakładka \textit{Bilety} po zakupie biletu 30-minutowego \texttt{TR-X7C830} -- UC11.}
+\label{fig:ui-uc11-zakup}
+\end{figure}
+
+\subsubsection{UC12 Skasowanie biletu}
+
+Bilet czasowy zaczyna odliczać ważność dopiero w~momencie skasowania dla konkretnego przejazdu. Pasażer odnajduje bilet ze statusem \textit{Nieskasowany} w~panelu \textbf{Kupione}, wybiera linię z~listy \textit{Linia skasowania}, na rys.~\ref{fig:ui-uc12-przed} linię \textit{7 $\cdot$ KLECINA -- POŚWIĘTNE}, i~klika przycisk \textit{Skasuj}. Wywołanie \texttt{POST /api/tickets/\{id\}/validate} utrwala w~tabeli \texttt{purchased\_tickets} znacznik czasu skasowania \texttt{validated\_at}, termin wygaśnięcia \texttt{expires\_at} oraz przypisaną linię.
+
+\begin{figure}[H]
+\centering
+\uishot[0.88]{uc12-kasowanie-biletu-b.png}
+\caption{Wybór linii skasowania \textit{7 $\cdot$ KLECINA -- POŚWIĘTNE} dla biletu \texttt{TR-X7C830} -- UC12.}
+\label{fig:ui-uc12-przed}
+\end{figure}
+
+Po zatwierdzeniu wyświetlany jest komunikat ,,TR-X7C830 skasowany na linii~7. Ważny do 22:34.'', a~karta biletu przechodzi w~tryb aktywny z~etykietą ,,Ważny jeszcze 30~min'' oraz plakietką wybranej linii, co przedstawia rys.~\ref{fig:ui-uc12-po}. Poniżej widoczne są pozostałe bilety użytkownika w~różnych stanach cyklu życia, obejmujące drugi aktywny bilet \texttt{TR-4F29C1}, nieskasowany \texttt{TR-88C014} oraz wygasły bilet \texttt{TR-19AA02} dla linii~17 ze statusem \textit{Po terminie}.
+
+\begin{figure}[H]
+\centering
+\uishot[0.88]{uc12-kasowanie-biletu.png}
+\caption{Widok zakładki \textit{Bilety} po skasowaniu biletu \texttt{TR-X7C830} na linii~7 -- UC12.}
+\label{fig:ui-uc12-po}
+\end{figure}
+
+\subsubsection{UC13 Opłacenie mandatu}
+
+Zakładka \textbf{Mandaty}, widoczna na rys.~\ref{fig:ui-uc13-mandaty}, zestawia w~tabeli wszystkie mandaty przypisane do konta pasażera w~tabeli \texttt{penalties} (w~tym mandaty wystawione z~panelu kontrolera) wraz z~numerem, szczegółami kontroli, datą wystawienia, terminem płatności, kwotą i~statusem. Gdy środki w~portfelu są niewystarczające, pod przyciskiem \textit{Opłać} pojawia się informacja o~brakującej kwocie. Zatwierdzenie opłaty wywołuje \texttt{POST /api/penalties/\{id\}/pay}, pobiera kwotę z~portfela w~jednej transakcji, zmienia status mandatu na \texttt{paid} oraz dopisuje operację \texttt{penalty\_payment} w~\texttt{wallet\_transactions}.
+
+\begin{figure}[H]
+\centering
+\uishot[0.88]{uc13-mandaty.png}
+\caption{Zakładka \textit{Mandaty} przy niewystarczającym saldzie portfela na opłacenie mandatu -- UC13.}
+\label{fig:ui-uc13-mandaty}
+\end{figure}
+
+Po zasileniu portfela odpowiednią kwotą w~zakładce \textbf{Portfel} i~powrocie do ekranu mandatów kliknięcie przycisku \textit{Opłać} pobiera należność z~salda, wyświetla komunikat ,,Opłacono mandat WR/2026/10483.'' i~zmienia status pozycji na \textit{Opłacony}, co ilustruje rys.~\ref{fig:ui-uc13-mandaty-oplacony}. Jednocześnie znika licznik nieopłaconych mandatów przy zakładce \textbf{Mandaty}.
+
+\begin{figure}[H]
+\centering
+\uishot[0.88]{uc13-mandaty-oplacony-b.png}
+\caption{Zakładka \textit{Mandaty} po opłaceniu mandatu \texttt{WR/2026/10483} -- UC13.}
+\label{fig:ui-uc13-mandaty-oplacony}
+\end{figure}
+
+\subsubsection{UC15--UC16 Panel kontrolera biletów}
+
+Po zalogowaniu kontem z~rolą \texttt{INSPECTOR} (np. \texttt{kontroler@test.com}) aplikacja wyświetla dedykowany panel z~trzema zakładkami: \textbf{Kontrola}, \textbf{Historia kontroli} oraz \textbf{Wystawione mandaty}. W~zakładce \textbf{Kontrola} (rys.~\ref{fig:ui-uc15-kontrola}) kontroler wybiera linię z~rozkładu GTFS i~wpisuje kod biletu pasażera (\texttt{TR-XXXXXX}). Każda weryfikacja zapisuje rekord w~tabeli \texttt{inspections} i~prezentuje wynik ważności wraz z~linią kontroli, linią skasowania biletu, adresem pasażera oraz godziną wygaśnięcia. Jeżeli bilet nie istnieje, nie został skasowany albo utracił ważność, kontroler może jednym kliknięciem przejść do formularza wystawienia mandatu (lub wystawić mandat bezpośrednio bez biletu), podając e-mail konta pasażera albo dane z~dokumentu tożsamości, kwotę i~termin płatności.
+
+\begin{figure}[H]
+\centering
+\uishot[0.95]{uc15-kontrola.png}
+\caption{Panel kontrolera -- zakładka \textit{Kontrola} z~weryfikacją biletu oraz formularzem wystawiania mandatu -- UC15--UC16.}
+\label{fig:ui-uc15-kontrola}
+\end{figure}
+
+Mandat przypisany do konta pojawia się natychmiast w~zakładce \textbf{Mandaty} pasażera. Zestawienie wszystkich nałożonych kar dostępne jest w~zakładce \textbf{Wystawione mandaty} (rys.~\ref{fig:ui-uc16-mandaty}), gdzie kontroler może również anulować nieopłacony mandat.
+
+\begin{figure}[H]
+\centering
+\uishot[0.95]{uc16-mandaty-kontrolera.png}
+\caption{Panel kontrolera -- zakładka \textit{Wystawione mandaty} z~listą kar i~możliwością anulowania -- UC16.}
+\label{fig:ui-uc16-mandaty}
+\end{figure}
+
+\subsubsection{UC17 Panel administratora}
+
+Po zalogowaniu kontem z~rolą \texttt{ADMIN} (domyślnie \texttt{admin@test.com}) otwierany jest panel administracyjny z~dwoma widokami: \textbf{Kontrolerzy i~użytkownicy} oraz \textbf{Cennik biletów}. W~pierwszym widoku (rys.~\ref{fig:ui-uc17-uzytkownicy}) administrator może założyć dedykowane konto kontrolera albo wyszukać istniejącego użytkownika po adresie e-mail i~nadać mu lub odebrać rolę \texttt{INSPECTOR}.
+
+\begin{figure}[H]
+\centering
+\uishot[0.95]{uc17-admin-uzytkownicy.png}
+\caption{Panel administratora -- zakładka \textit{Kontrolerzy i~użytkownicy} z~zarządzaniem rolami -- UC17.}
+\label{fig:ui-uc17-uzytkownicy}
+\end{figure}
+
+W~drugim widoku (rys.~\ref{fig:ui-uc17-cennik}) administrator zarządza tabelą \texttt{ticket\_types}: dodaje nowe rodzaje biletów, zmienia ceny i~czasy ważności oraz włącza lub wyłącza poszczególne pozycje ze sprzedaży, przy zachowaniu historycznej ceny \texttt{price\_paid} na wcześniej zakupionych biletach.
+
+\begin{figure}[H]
+\centering
+\uishot[0.95]{uc17-admin-cennik.png}
+\caption{Panel administratora -- zakładka \textit{Cennik biletów} z~edycją taryfy czasowej -- UC17.}
+\label{fig:ui-uc17-cennik}
+\end{figure}
+
+\subsubsection{Funkcje planowane}
+
+Pozostałe cztery przypadki użycia oznaczone w~tabeli~\ref{tab:przypadki-uzycia} statusem \textit{Next steps} nie posiadają jeszcze dedykowanych widoków w~interfejsie użytkownika. Dotyczy to podglądu historii wyszukiwań w~ramach UC9 (zapytania są już zapisywane w~tabeli \texttt{search\_history} przez API, lecz brakuje ekranu prezentującego listę ostatnich fraz), korekty czasów odjazdów o~typowe opóźnienia na podstawie historii pozycji w~UC14, raportów i~statystyk sprzedaży oraz kontroli w~UC18, a~także cyklicznej synchronizacji zmian rozkładu GTFS zadaniem cron w~UC22.

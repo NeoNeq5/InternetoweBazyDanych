@@ -1,0 +1,617 @@
+% Kolory i style pomocnicze dla diagramu architektury (unikalne prefiksy arch*, bez kolizji z realizacja-przypadki-uzycia.tex)
+\definecolor{archUiFill}{RGB}{224,236,252}
+\definecolor{archUiBorder}{RGB}{37,99,185}
+\definecolor{archApiFill}{RGB}{236,243,253}
+\definecolor{archApiBorder}{RGB}{45,88,150}
+\definecolor{archIngestFill}{RGB}{232,245,238}
+\definecolor{archIngestBorder}{RGB}{39,115,54}
+\definecolor{archExtFill}{RGB}{255,246,222}
+\definecolor{archExtBorder}{RGB}{176,120,16}
+
+% Pomocnicze makro dla kroju maszynowego w tekscie ciaglym (proporcjonalny rozmiar, bez wystawan poza margines)
+\newcommand{\code}[1]{{\small\texttt{#1}}}
+
+\tikzset{
+    arch box/.style={
+        rectangle,
+        rounded corners=3pt,
+        align=center,
+        font=\footnotesize,
+        text=black,
+        line width=0.85pt,
+        inner xsep=4pt,
+        inner ysep=4pt
+    },
+    arch ui/.style={arch box, fill=archUiFill, draw=archUiBorder},
+    arch api/.style={arch box, fill=archApiFill, draw=archApiBorder},
+    arch ingest/.style={arch box, fill=archIngestFill, draw=archIngestBorder},
+    arch db/.style={arch box, fill=ucDoneFill, draw=ucDoneBorder},
+    arch ext/.style={arch box, fill=archExtFill, draw=archExtBorder, dashed},
+    arch arrow/.style={draw=ucLine, line width=0.75pt, ->},
+    arch biarrow/.style={draw=ucLine, line width=0.75pt, <->}
+}
+
+\subsection{Perspektywa programisty}
+
+Niniejsza podsekcja stanowi przewodnik techniczny dla programisty przejmującego rozwój systemu. Zestawiono w~niej wykorzystany stos technologiczny, strukturę kodu, architekturę uruchomieniową, kontrakt REST API, najważniejsze mechanizmy implementacyjne po stronie backendu i~frontendu oraz zasady zarządzania schematem bazy danych i~testami automatycznymi.
+
+\subsubsection{Stos technologiczny}
+
+Dobór narzędzi podporządkowano architekturze trójwarstwowej z~silnym typowaniem po obu stronach aplikacji oraz powtarzalnym środowiskiem uruchomieniowym w~kontenerach. Zestawienie głównych komponentów i~ich wersji, zweryfikowanych w~plikach \code{Backend/pom.xml}, \code{frontend/package.json} oraz \code{docker-compose.yml}, przedstawia tabela~\ref{tab:stos-technologiczny}.
+
+\begin{table}[H]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{5pt}
+\renewcommand{\arraystretch}{1.12}
+\caption{Stos technologiczny wykorzystany w~realizacji projektu.}
+\label{tab:stos-technologiczny}
+\begin{tabular}{@{} >{\raggedright\arraybackslash}p{2.5cm} >{\raggedright\arraybackslash}p{5.9cm} >{\raggedright\arraybackslash}p{6.6cm} @{}}
+\toprule
+\textbf{Warstwa} & \textbf{Technologie i~wersje} & \textbf{Rola w~systemie} \\
+\midrule
+Backend & Java~21, Spring Boot~4.1.2 z~modułami Web MVC, Data JPA, Security, Validation, Cache i~\texttt{@Scheduled}, Maven, Flyway, Lombok & Udostępnianie REST API, uwierzytelnianie sesyjne w~plikach cookie i~kontrola ról, cykliczny moduł ingestu GTFS i~MPK oraz logika rozkładów, portfela, biletów, kontroli i~taryf. \\
+Baza danych & PostgreSQL~16 z~obrazu \texttt{postgres:16} & Trwałe składowanie danych GTFS, aktywnych pozycji pojazdów, historii ruchu, sesji użytkowników oraz tabel domenowych kont, biletów, kontroli i~mandatów. \\
+Frontend & React~19.3, TypeScript~6.0, Vite~8, Tailwind CSS~v4, shadcn/ui na bazie Radix UI, Leaflet~1.9 z~\texttt{react-leaflet}~5.0, OpenStreetMap & Aplikacja SPA z~widokami dla trzech ról: pasażera (mapa, odjazdy, portfel, bilety, mandaty), kontrolera biletów oraz administratora. \\
+Uruchomienie & Docker Compose z~usługami \texttt{postgres-db}, \texttt{backend} oraz \texttt{frontend} na nginx & Orkiestracja trzech usług. Serwer nginx serwuje zbudowany frontend i~przekierowuje żądania \texttt{/api/} do backendu. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{Struktura repozytorium}
+
+Kod źródłowy zorganizowano w~dwóch głównych katalogach \code{Backend/} oraz \code{frontend/}, spiętych plikiem \code{docker-compose.yml} w~katalogu głównym, co ilustruje rys.~\ref{fig:struktura-repozytorium}.
+
+\begin{figure}[!t]
+\centering
+\newcommand{\repofolder}[3]{%
+    \draw[fill=archExtFill, draw=archExtBorder, line width=0.55pt]
+        (#1, #2-0.10) -- (#1+0.30, #2-0.10) -- (#1+0.30, #2+0.07) -- (#1+0.15, #2+0.07) -- (#1+0.12, #2+0.12) -- (#1, #2+0.12) -- cycle;
+    \node[anchor=west, font=\footnotesize\ttfamily\bfseries, text=black, inner sep=0pt] at (#1+0.40, #2) {#3};
+}
+\newcommand{\repofile}[3]{%
+    \draw[fill=white, draw=ucSysBorder, line width=0.55pt]
+        (#1+0.04, #2-0.11) -- (#1+0.25, #2-0.11) -- (#1+0.25, #2+0.06) -- (#1+0.18, #2+0.13) -- (#1+0.04, #2+0.13) -- cycle;
+    \draw[draw=ucSysBorder, line width=0.45pt]
+        (#1+0.18, #2+0.13) -- (#1+0.18, #2+0.06) -- (#1+0.25, #2+0.06);
+    \node[anchor=west, font=\footnotesize\ttfamily, text=black!85, inner sep=0pt] at (#1+0.40, #2) {#3};
+}
+\begin{tikzpicture}[x=1cm, y=1cm]
+    % Wspolny korzen repozytorium
+    \draw[fill=ucSysBg, draw=ucSysBorder, line width=0.8pt, rounded corners=3pt]
+        (0.00, 0.00) rectangle (15.60, -1.32);
+    \repofolder{0.32}{-0.40}{InternetoweBazyDanych/}
+    \draw[draw=ucSysBorder!60, line width=0.55pt]
+        (0.46, -0.52) -- (0.46, -0.94) -- (0.86, -0.94);
+    \repofile{0.90}{-0.94}{docker-compose.yml}
+
+    % Galazki laczace korzen z oboma panelami
+    \draw[draw=ucSysBorder!65, line width=0.65pt]
+        (7.80, -1.32) -- (7.80, -1.62)
+        (4.75, -1.62) -- (12.75, -1.62)
+        (4.75, -1.62) -- (4.75, -1.92)
+        (12.75, -1.62) -- (12.75, -1.92);
+
+    % =========================================================
+    % Lewy panel: Backend -- Spring Boot
+    % =========================================================
+    \begin{scope}
+        \clip[rounded corners=3pt] (0.00, -1.92) rectangle (9.50, -13.86);
+        \fill[white] (0.00, -1.92) rectangle (9.50, -13.86);
+        \fill[archApiFill] (0.00, -1.92) rectangle (9.50, -2.56);
+    \end{scope}
+    \draw[draw=archApiBorder, line width=0.6pt] (0.00, -2.56) -- (9.50, -2.56);
+    \draw[draw=archApiBorder, line width=0.8pt, rounded corners=3pt]
+        (0.00, -1.92) rectangle (9.50, -13.86);
+    \node[font=\footnotesize\bfseries, text=archApiBorder] at (4.75, -2.24)
+        {Backend -- Spring Boot};
+
+    % Linie drzewa L-ksztaltne dla Backend
+    % Backend/ (0.32, -2.92) -> dzieci na L1 (0.87): -3.40, -3.88, -4.36, -10.12, -13.48
+    \draw[draw=ucSysBorder!55, line width=0.55pt]
+        (0.46, -3.04) -- (0.46, -13.48)
+        (0.46, -3.40) -- (0.83, -3.40)
+        (0.46, -3.88) -- (0.83, -3.88)
+        (0.46, -4.36) -- (0.83, -4.36)
+        (0.46, -10.12) -- (0.83, -10.12)
+        (0.46, -13.48) -- (0.83, -13.48);
+
+    % src/main/java/pl/pwr/transit/ (0.87, -4.36) -> dzieci na L2 (1.42): -4.84, -5.32, -9.16, -9.64
+    \draw[draw=ucSysBorder!55, line width=0.55pt]
+        (1.01, -4.48) -- (1.01, -9.64)
+        (1.01, -4.84) -- (1.38, -4.84)
+        (1.01, -5.32) -- (1.38, -5.32)
+        (1.01, -9.16) -- (1.38, -9.16)
+        (1.01, -9.64) -- (1.38, -9.64);
+
+    % transit/ (1.42, -5.32) -> dzieci na L3 (1.97): -5.80, -6.28, -6.76, -7.24, -7.72, -8.20
+    \draw[draw=ucSysBorder!55, line width=0.55pt]
+        (1.56, -5.44) -- (1.56, -8.20)
+        (1.56, -5.80) -- (1.93, -5.80)
+        (1.56, -6.28) -- (1.93, -6.28)
+        (1.56, -6.76) -- (1.93, -6.76)
+        (1.56, -7.24) -- (1.93, -7.24)
+        (1.56, -7.72) -- (1.93, -7.72)
+        (1.56, -8.20) -- (1.93, -8.20);
+
+    % web/ (1.97, -8.20) -> dto/ (2.52, -8.68)
+    \draw[draw=ucSysBorder!55, line width=0.55pt]
+        (2.11, -8.32) -- (2.11, -8.68) -- (2.48, -8.68);
+
+    % src/main/resources/ (0.87, -10.12) -> dzieci na L2 (1.42): -10.60, -11.08
+    \draw[draw=ucSysBorder!55, line width=0.55pt]
+        (1.01, -10.24) -- (1.01, -11.08)
+        (1.01, -10.60) -- (1.38, -10.60)
+        (1.01, -11.08) -- (1.38, -11.08);
+
+    % db/migration/ (1.42, -11.08) -> dzieci na L3 (1.97): -11.56, -12.04, -12.52, -13.00
+    \draw[draw=ucSysBorder!55, line width=0.55pt]
+        (1.56, -11.20) -- (1.56, -13.00)
+        (1.56, -11.56) -- (1.93, -11.56)
+        (1.56, -12.04) -- (1.93, -12.04)
+        (1.56, -12.52) -- (1.93, -12.52)
+        (1.56, -13.00) -- (1.93, -13.00);
+
+    % Wezly Backend
+    \repofolder{0.32}{-2.92}{Backend/}
+    \repofile{0.87}{-3.40}{Dockerfile}
+    \repofile{0.87}{-3.88}{pom.xml}
+    \repofolder{0.87}{-4.36}{src/main/java/pl/pwr/transit/}
+    \repofolder{1.42}{-4.84}{config/}
+    \repofolder{1.42}{-5.32}{transit/}
+    \repofolder{1.97}{-5.80}{entity/}
+    \repofolder{1.97}{-6.28}{gtfs/}
+    \repofolder{1.97}{-6.76}{repository/}
+    \repofolder{1.97}{-7.24}{service/}
+    \repofolder{1.97}{-7.72}{vehicles/}
+    \repofolder{1.97}{-8.20}{web/}
+    \repofolder{2.52}{-8.68}{dto/}
+    \repofolder{1.42}{-9.16}{users/}
+    \repofolder{1.42}{-9.64}{tickets/}
+    \repofolder{0.87}{-10.12}{src/main/resources/}
+    \repofile{1.42}{-10.60}{application.properties}
+    \repofolder{1.42}{-11.08}{db/migration/}
+    \repofile{1.97}{-11.56}{V1\_\_init.sql}
+    \repofile{1.97}{-12.04}{V2\_\_stop\_groups.sql}
+    \repofile{1.97}{-12.52}{V3\_\_active\_vehicle\_direction.sql}
+    \repofile{1.97}{-13.00}{V4\_\_passenger\_panel.sql}
+    \repofolder{0.87}{-13.48}{src/test/}
+
+    % =========================================================
+    % Prawy panel: Frontend -- React
+    % =========================================================
+    \begin{scope}
+        \clip[rounded corners=3pt] (9.90, -1.92) rectangle (15.60, -9.60);
+        \fill[white] (9.90, -1.92) rectangle (15.60, -9.60);
+        \fill[archUiFill] (9.90, -1.92) rectangle (15.60, -2.56);
+    \end{scope}
+    \draw[draw=archUiBorder, line width=0.6pt] (9.90, -2.56) -- (15.60, -2.56);
+    \draw[draw=archUiBorder, line width=0.8pt, rounded corners=3pt]
+        (9.90, -1.92) rectangle (15.60, -9.60);
+    \node[font=\footnotesize\bfseries, text=archUiBorder] at (12.75, -2.24)
+        {Frontend -- React};
+
+    % Linie drzewa L-ksztaltne dla Frontend
+    % frontend/ (10.22, -2.92) -> dzieci na F1 (10.77): -3.40, -3.88, -4.36, -4.84, -5.32
+    \draw[draw=ucSysBorder!55, line width=0.55pt]
+        (10.36, -3.04) -- (10.36, -5.32)
+        (10.36, -3.40) -- (10.73, -3.40)
+        (10.36, -3.88) -- (10.73, -3.88)
+        (10.36, -4.36) -- (10.73, -4.36)
+        (10.36, -4.84) -- (10.73, -4.84)
+        (10.36, -5.32) -- (10.73, -5.32);
+
+    % src/ (10.77, -5.32) -> dzieci na F2 (11.32): -5.80, -6.28, -7.24, -7.72, -8.20, -8.68, -9.16
+    \draw[draw=ucSysBorder!55, line width=0.55pt]
+        (10.91, -5.44) -- (10.91, -9.16)
+        (10.91, -5.80) -- (11.28, -5.80)
+        (10.91, -6.28) -- (11.28, -6.28)
+        (10.91, -7.24) -- (11.28, -7.24)
+        (10.91, -7.72) -- (11.28, -7.72)
+        (10.91, -8.20) -- (11.28, -8.20)
+        (10.91, -8.68) -- (11.28, -8.68)
+        (10.91, -9.16) -- (11.28, -9.16);
+
+    % components/ (11.32, -6.28) -> ui/ (11.87, -6.76)
+    \draw[draw=ucSysBorder!55, line width=0.55pt]
+        (11.46, -6.40) -- (11.46, -6.76) -- (11.83, -6.76);
+
+    % Wezly Frontend
+    \repofolder{10.22}{-2.92}{frontend/}
+    \repofile{10.77}{-3.40}{Dockerfile}
+    \repofile{10.77}{-3.88}{nginx.conf}
+    \repofile{10.77}{-4.36}{package.json}
+    \repofile{10.77}{-4.84}{vite.config.ts}
+    \repofolder{10.77}{-5.32}{src/}
+    \repofolder{11.32}{-5.80}{api/}
+    \repofolder{11.32}{-6.28}{components/}
+    \repofolder{11.87}{-6.76}{ui/}
+    \repofolder{11.32}{-7.24}{pages/}
+    \repofolder{11.32}{-7.72}{state/}
+    \repofolder{11.32}{-8.20}{lib/}
+    \repofile{11.32}{-8.68}{App.tsx}
+    \repofile{11.32}{-9.16}{main.tsx}
+
+    % Kompaktowa legenda ikon pod panelem Frontend
+    \draw[fill=ucSysBg, draw=ucSysBorder!55, line width=0.6pt, rounded corners=3pt]
+        (9.90, -10.10) rectangle (15.60, -11.78);
+    \node[anchor=west, font=\footnotesize\bfseries, text=black] at (10.22, -10.42)
+        {Oznaczenia};
+    \draw[fill=archExtFill, draw=archExtBorder, line width=0.55pt]
+        (10.22, -10.98) -- (10.52, -10.98) -- (10.52, -10.81) -- (10.37, -10.81) -- (10.34, -10.76) -- (10.22, -10.76) -- cycle;
+    \node[anchor=west, font=\footnotesize, text=black, inner sep=0pt] at (10.66, -10.88)
+        {Katalog pakietu lub modułu};
+    \draw[fill=white, draw=ucSysBorder, line width=0.55pt]
+        (10.26, -11.49) -- (10.47, -11.49) -- (10.47, -11.32) -- (10.40, -11.25) -- (10.26, -11.25) -- cycle;
+    \draw[draw=ucSysBorder, line width=0.45pt]
+        (10.40, -11.25) -- (10.40, -11.32) -- (10.47, -11.32);
+    \node[anchor=west, font=\footnotesize, text=black, inner sep=0pt] at (10.66, -11.38)
+        {Plik kodu lub konfiguracji};
+\end{tikzpicture}
+\caption{Struktura katalogów i~kluczowych plików w~repozytorium projektu.}
+\label{fig:struktura-repozytorium}
+\end{figure}
+
+Podział katalogów w~backendzie odzwierciedla granice dziedzinowe, natomiast po stronie frontendu rozdziela komunikację sieciową, komponenty interfejsu oraz lokalny stan aplikacji.
+\begin{itemize}\setlength\itemsep{0.1em}
+    \item \textbf{\code{config/}} Konfiguracja Spring Security, globalna obsługa błędów API (\code{ApiExceptionHandler}), właściwości aplikacji oraz klienta HTTP (\code{SecurityConfig}, \code{RestClientConfig}).
+    \item \textbf{\code{transit/entity/}} Encje JPA danych transportowych, obejmujące m.in. \code{Stop}, \code{Route}, \code{Trip}, \code{StopTime} oraz \code{ActiveVehicle}.
+    \item \textbf{\code{transit/gtfs/}} Import rozkładu GTFS, obejmujący klienta \code{HttpGtfsFeedClient}, parser ZIP \code{ZipCsvGtfsFeedParser} oraz wsadowy zapis JDBC.
+    \item \textbf{\code{transit/repository/}} Repozytoria Spring Data JPA oraz natywne zapytania SQL dla rozkładów, przystanków i~pozycji pojazdów.
+    \item \textbf{\code{transit/service/}} Logika zapytań rozkładowych i~ingestu, realizowana przez serwisy \code{GtfsImportService}, \code{TransitQueryService} oraz \code{VehiclePositionService}.
+    \item \textbf{\code{transit/vehicles/}} Komunikacja z~API MPK w~klasie \code{HttpMpkVehicleClient} oraz geometryczne wyznaczanie kierunku jazdy w~\code{RouteDirectionMatcher}.
+    \item \textbf{\code{transit/web/}} Kontrolery REST oraz podkatalog \code{dto/} zawierający rekordy odpowiedzi JSON.
+    \item \textbf{\code{users/} i~\code{tickets/}} Kompletne moduły domenowe obejmujące encje JPA (m.in. \code{User}, \code{UserSession}, \code{FavoriteStop}, \code{SearchHistory}, \code{TicketType}, \code{PurchasedTicket}, \code{WalletTransaction}, \code{Inspection}, \code{Penalty}), filtr i~serwis sesji cookie (\code{security/}), repozytoria, serwisy (\code{AuthService}, \code{PassengerAccountService}, \code{InspectorService}, \code{AdminService}) oraz kontrolery REST.
+    \item \textbf{\code{src/main/resources/}} Plik \code{application.properties} oraz katalog migracji Flyway \code{db/migration/} z~czterema skryptami SQL.
+    \item \textbf{\code{src/test/}} Zestaw testów jednostkowych i~integracyjnych backendu w~JUnit~5 i~Mockito.
+    \item \textbf{\code{frontend/src/}} Katalog \code{api/} z~klientami \code{fetch} dla danych transportowych oraz modułów konta, kontrolera i~administratora (\code{account.ts}, \code{inspector.ts}, \code{admin.ts}), \code{components/} z~mapą \code{transit-map}, tablicą odjazdów \code{departure-table}, układem \code{desk-frame} oraz bazowymi kontrolkami \code{ui/}, \code{pages/} z~widokami pasażera oraz panelami \code{inspector-panel.tsx} i~\code{admin-panel.tsx}, \code{state/} z~kontekstami React połączonymi z~backendem oraz \code{lib/} z~funkcjami pomocniczymi.
+\end{itemize}
+
+\subsubsection{Architektura systemu}
+
+Architektura wdrożeniowa realizuje bezpośrednio model trójwarstwowy opisany w~rozdziale~1, co ilustruje rys.~\ref{fig:architektura-systemu}. Warstwa prezentacji działa w~przeglądarce jako aplikacja React SPA ładowana z~kontenera \code{frontend} z~serwerem \code{nginx} na porcie~80. Ten sam serwer pełni funkcję odwrotnego proxy i~wszystkie żądania pod prefiksem \code{/api/} przekazuje do backendu pod adres \code{http://backend:8080/api/}, dzięki czemu w~wdrożeniu kontenerowym przeglądarka komunikuje się w~ramach jednego pochodzenia \textit{same-origin}, bez konieczności konfiguracji CORS.
+
+Warstwa logiki w~aplikacji Spring Boot składa się z~dwóch odseparowanych torów. Pierwszy z~nich stanowi synchroniczne API aplikacji z~przepływem od kontrolerów REST przez serwisy do repozytoriów JPA i~zapytań natywnych, a~drugi to asynchroniczny moduł ingestu realizujący import rozkładu GTFS przy starcie aplikacji oraz cykliczne pobieranie pozycji pojazdów co 15~s. Jedynym punktem styku obu części pozostaje relacyjna baza PostgreSQL~16 w~kontenerze \code{postgres-db}.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[x=1cm, y=1cm]
+    % Kontener 1: Warstwa prezentacji
+    \draw[draw=archUiBorder!65, fill=ucSysBg, rounded corners=3pt, line width=0.8pt, dashed]
+        (0.00, 0.55) rectangle (3.45, -5.25);
+    \node[font=\scriptsize\bfseries, text=archUiBorder] at (1.72, 0.22) {Warstwa prezentacji};
+
+    \node[arch ui, minimum width=2.85cm, minimum height=1.35cm] (browser) at (1.72, -1.25)
+        {\textbf{Przeglądarka}};
+    \node[arch ui, minimum width=2.85cm, minimum height=1.50cm] (nginx) at (1.72, -4.10)
+        {\textbf{nginx}};
+    \draw[arch biarrow] (browser.south) -- node[right, font=\scriptsize] {HTTP} (nginx.north);
+
+    % Kontener 2: Warstwa logiki (Spring Boot)
+    \draw[draw=ucSysBorder, fill=ucSysBg, rounded corners=3pt, line width=0.9pt]
+        (4.45, 0.55) rectangle (10.95, -9.85);
+    \node[font=\scriptsize\bfseries, text=black] at (7.70, 0.22)
+        {Warstwa logiki -- Spring Boot~4.1.2};
+
+    % Podgrupa: API aplikacji
+    \draw[draw=archApiBorder!60, fill=white, rounded corners=2pt, line width=0.6pt]
+        (4.72, -0.20) rectangle (10.68, -5.05);
+    \node[font=\scriptsize\bfseries, text=archApiBorder, anchor=west] at (4.88, -0.48) {API aplikacji};
+
+    \node[arch api, minimum width=5.40cm, minimum height=0.86cm] (ctrl) at (7.70, -1.28)
+        {\textbf{Kontrolery REST}};
+    \node[arch api, minimum width=5.40cm, minimum height=0.86cm] (svc) at (7.70, -2.72)
+        {\textbf{Serwisy}};
+    \node[arch api, minimum width=5.40cm, minimum height=0.96cm] (repo) at (7.70, -4.22)
+        {\textbf{Repozytoria JPA}};
+
+    \draw[arch arrow] (ctrl.south) -- (svc.north);
+    \draw[arch arrow] (svc.south) -- (repo.north);
+
+    % Podgrupa: Modul ingestu
+    \draw[draw=archIngestBorder!65, fill=white, rounded corners=2pt, line width=0.6pt]
+        (4.72, -5.65) rectangle (10.68, -9.55);
+    \node[font=\scriptsize\bfseries, text=archIngestBorder, anchor=west] at (4.88, -5.93) {Moduł ingestu};
+
+    \node[arch ingest, minimum width=5.40cm, minimum height=1.16cm] (gtfs) at (7.70, -6.98)
+        {\textbf{Import GTFS}};
+    \node[arch ingest, minimum width=5.40cm, minimum height=1.16cm] (poll) at (7.70, -8.62)
+        {\textbf{Pozycje na żywo}};
+
+    % Kontener 3a: Warstwa danych (PostgreSQL)
+    \draw[draw=ucDoneBorder!70, fill=ucSysBg, rounded corners=3pt, line width=0.8pt]
+        (12.25, 0.55) rectangle (15.55, -5.05);
+    \node[font=\scriptsize\bfseries, text=ucDoneText] at (13.90, 0.22) {Warstwa danych};
+
+    \node[arch db, minimum width=2.82cm, minimum height=3.95cm] (pg) at (13.90, -2.62)
+        {\textbf{PostgreSQL~16}};
+
+    % Kontener 3b: Zewnetrzne zrodla danych
+    \draw[draw=archExtBorder!70, fill=ucSysBg, rounded corners=3pt, line width=0.8pt, dashed]
+        (12.25, -5.65) rectangle (15.55, -9.85);
+    \node[font=\scriptsize\bfseries, text=ucProtoText] at (13.90, -5.98) {Zewnętrzne API};
+
+    \node[arch ext, minimum width=2.82cm, minimum height=1.16cm] (extgtfs) at (13.90, -6.98)
+        {\textbf{OpenData Wrocław}};
+    \node[arch ext, minimum width=2.82cm, minimum height=1.16cm] (extmpk) at (13.90, -8.62)
+        {\textbf{MPK Wrocław}};
+
+    % Polaczenia miedzy kolumnami (szerokie korytarze, brak nachodzenia etykiet)
+    \draw[arch biarrow] (nginx.east) -- (3.95, -4.10) -- (3.95, -1.28) -- (ctrl.west);
+    \node[font=\scriptsize, fill=white, inner sep=1pt] at (3.95, -2.70) {\texttt{/api}};
+
+    \draw[arch biarrow] (repo.east) -- (pg.west |- repo.east);
+    \node[font=\scriptsize, above, inner sep=2pt] at (11.60, -4.22) {SQL};
+
+    % Zapis z modulu ingestu do PostgreSQL korytarzem miedzy PG a Zewnetrznymi API
+    \draw[arch arrow] (10.68, -6.22) -- (11.60, -6.22) -- (11.60, -5.35) -- (13.90, -5.35) -- (pg.south);
+    \node[font=\scriptsize, fill=white, inner sep=1.5pt] at (12.68, -5.35) {zapis};
+
+    % Pobieranie z zewnetrznych API
+    \draw[arch arrow] (extgtfs.west) -- (gtfs.east);
+    \node[font=\scriptsize, above, inner sep=2pt] at (11.60, -6.98) {GET};
+
+    \draw[arch arrow] (extmpk.west) -- (poll.east);
+    \node[font=\scriptsize, above, inner sep=2pt] at (11.60, -8.62) {POST};
+\end{tikzpicture}
+\caption{Architektura uruchomieniowa i~przepływ danych w~systemie.}
+\label{fig:architektura-systemu}
+\end{figure}
+
+\subsubsection{API REST}
+
+Warstwa HTTP backendu udostępnia endpointy JSON zgrupowane w~kontrolerach pakietów \code{transit.web}, \code{users.web} oraz \code{tickets.web}, co zestawiono w~tabeli~\ref{tab:api-rest}. Konfiguracja \code{SecurityConfig} udostępnia publicznie dane rozkładowe, mapę i~cennik oraz endpointy logowania/rejestracji, natomiast pozostałe zasoby \code{/api/**} wymagają ważnego pliku cookie \code{TRANSIT\_SESSION}, przy czym \code{/api/inspector/**} ograniczone jest do roli \code{INSPECTOR}, a~\code{/api/admin/**} do roli \code{ADMIN}.
+
+\begin{table}[H]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.12}
+\caption{Zestawienie zaimplementowanych endpointów REST API backendu.}
+\label{tab:api-rest}
+\begin{tabular}{@{} l >{\raggedright\arraybackslash}p{4.95cm} >{\raggedright\arraybackslash}p{3.00cm} >{\raggedright\arraybackslash}p{6.05cm} @{}}
+\toprule
+\textbf{Metoda} & \textbf{Ścieżka} & \textbf{Parametry / dostęp} & \textbf{Działanie} \\
+\midrule
+\texttt{GET} & \texttt{/api/stops}, \texttt{/api/stops/\{id\}/routes} & publiczne & Przystanki kanoniczne (\texttt{stop\_groups}) oraz linie obsługujące dany przystanek. \\
+\texttt{GET} & \texttt{/api/stops/\{id\}/departures} & \texttt{routeId}, \texttt{directionId}, \texttt{limit}, \texttt{before}, \texttt{after} & Paginowana kursorem lista odjazdów z~przystanku w~oknie $\pm 7$ dni. \\
+\texttt{GET} & \texttt{/api/routes}, \texttt{/shapes}, \texttt{/stops} & \texttt{directionId} (dla \texttt{/stops}) & Lista aktywnych linii, uproszczone geometrie tras oraz przystanki w~kierunku. \\
+\texttt{GET} & \texttt{/api/trips/\{tripId\}/stops} & \texttt{serviceDate}, opc. & Sekwencja przystanków i~godzin odjazdów dla wskazanego kursu. \\
+\texttt{GET} & \texttt{/api/vehicles} & \texttt{routeId} lub \texttt{stopId} & Aktywne pojazdy na żywo, opcjonalnie zawężone do linii lub przystanku. \\
+\midrule
+\texttt{POST} & \texttt{/api/auth/register}, \texttt{/login}, \texttt{/logout} & publiczne & Rejestracja pasażera, logowanie z~ustawieniem cookie \texttt{TRANSIT\_SESSION} oraz wylogowanie. \\
+\texttt{GET} & \texttt{/api/auth/me}, \texttt{/api/account} & zalogowany & Dane zalogowanego użytkownika oraz kompletny stan panelu pasażera. \\
+\texttt{POST} & \texttt{/api/wallet/top-up} & zalogowany & Symulowane doładowanie portfela z~zapisem w~\texttt{wallet\_transactions}. \\
+\texttt{GET/POST} & \texttt{/api/tickets}, \texttt{/types}, \texttt{/purchase}, \texttt{/\{id\}/validate} & zalogowany (\texttt{/types} publ.) & Pobranie taryfy i~kupionych biletów, zakup biletu oraz kasowanie na wybranej linii. \\
+\texttt{GET/POST} & \texttt{/api/penalties}, \texttt{/\{id\}/pay} & zalogowany & Lista mandatów pasażera oraz opłacenie nieopłaconego mandatu z~portfela. \\
+\texttt{POST/DEL} & \texttt{/api/favorites/\{stopId\}}, \texttt{/api/search-history} & zalogowany & Zapis i~usuwanie ulubionych przystanków oraz rejestracja historii wyszukiwań. \\
+\midrule
+\texttt{POST/GET} & \texttt{/api/inspector/verify}, \texttt{/inspections}, \texttt{/penalties} & rola \texttt{INSPECTOR} & Weryfikacja kodu biletu, historia kontroli, wystawianie i~anulowanie mandatów. \\
+\texttt{GET/POST} & \texttt{/api/admin/users}, \texttt{/users/inspector}, \texttt{/\{id\}/role} & rola \texttt{ADMIN} & Lista użytkowników, tworzenie kont kontrolerów i~nadawanie/odbieranie roli kontrolera. \\
+\texttt{GET/POST/PUT} & \texttt{/api/admin/ticket-types}, \texttt{/\{id\}} & rola \texttt{ADMIN} & Przegląd, dodawanie, edycja cen i~aktywacja/dezaktywacja rodzajów biletów. \\
+\texttt{POST} & \texttt{/api/admin/gtfs/import} & rola \texttt{ADMIN} & Ręczne uruchomienie importu GTFS ze statusem HTTP~202. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{Najciekawsze rozwiązania implementacyjne}
+
+\paragraph{Import rozkładu GTFS.}
+Proces uruchamia \code{GtfsImportOnStartup}, a~całość koordynuje \code{GtfsImportService}. Klient \code{HttpGtfsFeedClient} pobiera indeks paczek portalu OpenData Wrocław i~wybiera archiwum ZIP obejmujące bieżącą datę, a~następnie parser \code{ZipCsvGtfsFeedParser} strumieniowo przetwarza pliki CSV w~pamięci. Ponieważ tabela \code{stop\_times} liczy około 1,16~mln rekordów dla wolumenu 137~linii, 2493~słupków, 42\,594~kursów oraz 272~kształtów tras, zapis przez ORM byłby zbyt wolny. Z~tego względu \code{JdbcStopTimeImporter} wykorzystuje wsadowe wstawianie JDBC, dzięki czemu pełny import trwa około 2,5--3~minut.
+
+Istotnym usprawnieniem okazał się sposób doboru kształtu trasy w~\code{route\_shapes} dla każdej pary kolumn \code{route\_id} i~\code{direction\_id}. W~pierwszej wersji wybierano pierwszy napotkany kształt z~pliku GTFS, co dla 110 z~272 kierunków skutkowało wyborem rzadkiego wariantu, na przykład zjazdu do zajezdni, obsługującego poniżej 20\% kursów. Obecnie parser zlicza wystąpienia \code{shape\_id} wśród kursów danego kierunku, wybiera wariant dominujący, a~następnie upraszcza jego geometrię do maksymalnie 400~punktów, ograniczając rozmiar odpowiedzi JSON i~czas rysowania na mapie.
+
+\paragraph{Pozycje pojazdów na żywo.}
+Pobieraniem telemetrii steruje \code{VehiclePositionService} wraz z~klientem \code{HttpMpkVehicleClient}. Metoda oznaczona adnotacją \code{@Scheduled} uruchamia się co 15~s i~wysyła pojedyncze zbiorcze żądanie HTTP~POST pod adres \code{mpk.wroc.pl/\allowbreak bus\_position} dla wszystkich aktywnych linii z~bazy. Odpowiedź poddawana jest normalizacji nazw linii i~deduplikacji po identyfikatorze kursu. Bieżący stan utrzymywany jest w~tabeli \code{active\_vehicles}, z~której wpisy nieodświeżone przez ponad 120~s są usuwane jako nieaktywne. Tabela \code{vehicle\_positions} przechowuje natomiast historię ruchu -- nowy wiersz dopisywany jest wyłącznie po wykryciu rzeczywistej zmiany współrzędnych, a~stare odczyty podlegają automatycznej retencji po 60~minutach. Wszystkie parametry czasowe z~grupy \code{transit.vehicles.*} są konfigurowalne w~\code{application.properties}. Po stronie klienta frontend odpytuje \code{/api/vehicles} co 10~s.
+
+\paragraph{Wyznaczanie kierunku jazdy pojazdu.}
+Publiczny endpoint MPK nie udostępnia informacji o~kierunku jazdy ani pętli docelowej. Problem ten rozwiązano za pomocą klas \code{RouteDirectionMatcher} i~\code{VehicleDirectionResolver} oraz migracji~V3 dodającej kolumny \code{direction\_id} i~\code{headsign} do tabeli \code{active\_vehicles}. Dla każdego pojazdu wybierany jest z~\code{vehicle\_positions} punkt referencyjny oddalony co najmniej o~20~m i~nie starszy niż 3~minuty. Oba punkty są rzutowane na kształty obu kierunków linii przeliczone do lokalnego układu metrycznego. Wygrywa kierunek, wzdłuż którego pojazd przesunął się do przodu o~co najmniej 10~m, z~marginesem niejednoznaczności 5~m względem drugiego kierunku, przy odrzuceniu pozycji oddalonych ponad 80~m od trasy oraz niefizycznych skoków rzutu na pętlach przekraczających $3d + 50$~m.
+
+Jeżeli pojazd znajduje się blisko tylko jednego kształtu na wariancie ulicy jednokierunkowej i~porusza się wzdłuż niego wstecz, algorytm wnioskuje kierunek przeciwny. Podczas postoju na przystanku lub sygnalizacji zachowywany jest dotychczasowy kierunek. Nazwa przystanku końcowego w~kolumnie \code{headsign} wyznaczana jest jako najczęstszy \code{trip\_headsign} danego kierunku w~rozkładzie. Zbudowane polilinie utrzymywane są w~pamięci podręcznej i~przeładowywane po każdym udanym imporcie GTFS. W~weryfikacji na danych na żywo kierunek udało się określić dla 82\% aktywnych pojazdów, czyli 205 z~251, osiągając poprawność 170 na 171 zweryfikowanych pojazdów poprzez sprawdzenie, czy w~ciągu 2~minut pojazd przemieszczał się w~stronę wskazanej pętli.
+
+\paragraph{Scalanie słupków przystankowych.}
+W~rozkładzie GTFS dla Wrocławia słupki tramwajowe i~autobusowe stojące w~tym samym punkcie, tworzące 126~par o~identycznych współrzędnych, figurują jako odrębne rekordy w~tabeli \code{stops}. Aby pasażer widział na mapie jeden spójny przystanek z~kompletną tablicą odjazdów, migracja \code{V2\_\_stop\_groups.sql} definiuje widok \code{stop\_groups} mapujący każdy słupek na najmniejszy aktywny \code{stop\_id} w~jego grupie współrzędnych.
+
+\begin{lstlisting}[language=SQL, basicstyle=\ttfamily\footnotesize, breaklines=true, columns=fullflexible, frame=single, rulecolor=\color{black!25}, backgroundcolor=\color{ucSysBg}, xleftmargin=4pt, xrightmargin=4pt]
+CREATE VIEW stop_groups AS
+SELECT s.stop_id,
+       coalesce(
+           min(s.stop_id) FILTER (WHERE s.is_active)
+               OVER (PARTITION BY s.stop_lat, s.stop_lon),
+           s.stop_id
+       ) AS canonical_stop_id
+FROM stops s;
+
+CREATE INDEX idx_stops_lat_lon ON stops (stop_lat, stop_lon);
+\end{lstlisting}
+
+Endpoint \code{/api/stops} zwraca dzięki temu 2367 przystanków kanonicznych zamiast 2493 surowych słupków, natomiast wszystkie zapytania o~linie, odjazdy i~pojazdy dla przystanku automatycznie rozwijają identyfikator kanoniczny na pełną listę słupków z~danej grupy.
+
+\paragraph{Paginacja odjazdów kursorem.}
+Zamiast stronicowania \code{OFFSET/LIMIT}, nieefektywnego przy dużych przesunięciach, metody \code{findDeparturesAfter} i~\code{findDeparturesBefore} w~\code{StopTimeRepository} oraz metoda \code{departures} w~\code{TransitQueryService} realizują paginację kluczową \textit{keyset pagination} z~wykorzystaniem porównania krotek w~PostgreSQL.
+
+\medskip
+\noindent\begin{minipage}{\textwidth}
+\begin{lstlisting}[language=SQL, basicstyle=\ttfamily\footnotesize, breaklines=true, columns=fullflexible, frame=single, rulecolor=\color{black!25}, backgroundcolor=\color{ucSysBg}, xleftmargin=4pt, xrightmargin=4pt]
+SELECT sd.service_date, st.departure_time, t.trip_headsign, t.trip_id,
+       r.route_id, r.short_name, r.vehicle_type_code, t.direction_id
+FROM stop_times st
+JOIN trips t ON t.trip_id = st.trip_id
+JOIN routes r ON r.route_id = t.route_id
+JOIN service_dates sd ON sd.service_id = t.service_id
+WHERE st.stop_id IN (:stopIds)
+  AND sd.service_date BETWEEN :fromDate AND :toDate
+  AND (sd.service_date + st.departure_time, st.trip_id)
+      > (cast(:cursorAt AS timestamp), cast(:cursorTripId AS text))
+ORDER BY sd.service_date + st.departure_time, st.trip_id
+LIMIT :limit
+\end{lstlisting}
+\end{minipage}
+\medskip
+
+Każdy zwracany odjazd zawiera nieprzezroczysty kursor w~formacie \code{"<sekundy czasu lokalnego>:<trip\_id>"}, pozwalający stabilnie pobierać kolejne strony w~przód parametrem \code{after} oraz wstecz przez \code{before} w~oknie $\pm 7$ dni dat serwisowych z~\code{service\_dates}. Suma kolumn \code{service\_date} i~\code{departure\_time} poprawnie obsługuje kursy nocne z~czasami GTFS przekraczającymi 24:00, przypisanymi do poprzedniej doby rozkładowej. W~sytuacji gdy zaimportowana paczka GTFS nie obejmuje bieżącej daty, serwis automatycznie podstawia zastępczy rozkład z~tego samego dnia tygodnia.
+
+\paragraph{Uwierzytelnianie sesyjne w~pliku cookie i~kontrola ról.}
+Obsługę sesji realizują klasy \code{SessionCookieService} oraz filtr \code{SessionCookieAuthenticationFilter}. Hasła użytkowników są hashowane algorytmem BCrypt. Po poprawnym logowaniu lub rejestracji generowany jest losowy 32-bajtowy token, którego skrót SHA-256 zapisywany jest w~tabeli \code{user\_sessions} z~7-dniowym okresem ważności, a~surowy token trafia do przeglądarki w~nagłówku \code{Set-Cookie} jako \code{TRANSIT\_SESSION} z~flagami \code{HttpOnly}, \code{SameSite=Lax} oraz \code{Path=/}. Przy każdym żądaniu filtr odczytuje ciasteczko, weryfikuje aktywność sesji w~PostgreSQL i~wstawia do kontekstu Spring Security bieżącą rolę użytkownika (\code{ROLE\_PASSENGER}, \code{ROLE\_INSPECTOR} lub \code{ROLE\_ADMIN}). Zapis sesji w~bazie sprawia, że użytkownik pozostaje zalogowany również po restarcie backendu, a~zmiana roli przez administratora działa natychmiast. Poniższy fragment klasy \code{SessionCookieService} przedstawia generowanie tokenu, jego hashowanie przed zapisem oraz budowanie ciasteczka HTTP.
+
+\medskip
+\noindent\begin{minipage}{\textwidth}
+\begin{lstlisting}[language=Java, basicstyle=\ttfamily\footnotesize, breaklines=true, columns=fullflexible, frame=single, rulecolor=\color{black!25}, backgroundcolor=\color{ucSysBg}, xleftmargin=4pt, xrightmargin=4pt]
+@Transactional
+public ResponseCookie createSessionCookie(User user) {
+    byte[] bytes = new byte[32];
+    secureRandom.nextBytes(bytes);
+    String rawToken = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+
+    Instant now = Instant.now();
+    UserSession session = new UserSession();
+    session.setTokenHash(hashToken(rawToken)); // SHA-256 hex
+    session.setUser(user);
+    session.setCreatedAt(now);
+    session.setExpiresAt(now.plus(SESSION_TTL)); // 7 dni
+    sessionRepository.save(session);
+
+    return ResponseCookie.from(COOKIE_NAME, rawToken)
+            .httpOnly(true).secure(cookieSecure)
+            .sameSite("Lax").path("/").maxAge(SESSION_TTL).build();
+}
+\end{lstlisting}
+\end{minipage}
+\medskip
+
+Kontrolę dostępu opartą na rolach egzekwuje konfiguracja \code{SecurityConfig}, rejestrująca filtr przed standardowym filtrem formularza Spring Security oraz zwracająca spójne odpowiedzi JSON ze statusami \code{401} i~\code{403}:
+
+\medskip
+\noindent\begin{minipage}{\textwidth}
+\begin{lstlisting}[language=Java, basicstyle=\ttfamily\footnotesize, breaklines=true, columns=fullflexible, frame=single, rulecolor=\color{black!25}, backgroundcolor=\color{ucSysBg}, xleftmargin=4pt, xrightmargin=4pt]
+.addFilterBefore(sessionCookieAuthenticationFilter,
+        UsernamePasswordAuthenticationFilter.class)
+.authorizeHttpRequests(auth -> auth
+        .requestMatchers(HttpMethod.POST, "/api/auth/login",
+                "/api/auth/register", "/api/auth/logout").permitAll()
+        .requestMatchers(HttpMethod.GET, "/api/routes/**", "/api/stops/**",
+                "/api/trips/**", "/api/vehicles/**", "/api/tickets/types").permitAll()
+        .requestMatchers("/api/inspector/**").hasRole("INSPECTOR")
+        .requestMatchers("/api/admin/**").hasRole("ADMIN")
+        .requestMatchers("/api/**").authenticated())
+\end{lstlisting}
+\end{minipage}
+\medskip
+
+\paragraph{Transakcyjność portfela, biletów i~mandatów.}
+Operacje finansowe (doładowanie, zakup biletu, opłata mandatu) realizowane w~klasie \code{PassengerAccountService} wykonywane są w~ramach pojedynczej transakcji \code{@Transactional} z~blokadą pesymistyczną rekordu użytkownika (\code{SELECT ... FOR UPDATE} w~\code{UserRepository}), co eliminuje ryzyko podwójnego wydania środków przy równoczesnych żądaniach. Każda zmiana salda generuje odpowiadający wpis w~tabeli \code{wallet\_transactions}, a~kupiony bilet zapamiętuje cenę w~kolumnie \code{price\_paid}, uniezależniając historyczne zakupy od późniejszych zmian w~\code{ticket\_types}. Poniżej przedstawiono fragment logiki zakupu biletu:
+
+\medskip
+\noindent\begin{minipage}{\textwidth}
+\begin{lstlisting}[language=Java, basicstyle=\ttfamily\footnotesize, breaklines=true, columns=fullflexible, frame=single, rulecolor=\color{black!25}, backgroundcolor=\color{ucSysBg}, xleftmargin=4pt, xrightmargin=4pt]
+@Transactional
+public PurchaseTicketResponse purchaseTicket(Long userId, Long ticketTypeId) {
+    User user = userRepository.findByIdForUpdate(userId)
+            .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "..."));
+    TicketType ticketType = ticketTypeRepository.findById(ticketTypeId)
+            .filter(TicketType::isActive)
+            .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "..."));
+
+    BigDecimal price = ticketType.getPrice();
+    if (user.getWalletBalance().compareTo(price) < 0) {
+        throw new ApiException(HttpStatus.BAD_REQUEST, "Niewystarczajace srodki");
+    }
+    user.setWalletBalance(user.getWalletBalance().subtract(price));
+    PurchasedTicket savedTicket = purchasedTicketRepository.save(buildTicket(user, ticketType));
+    WalletTransaction savedTx = walletTransactionRepository.save(buildTx(user, savedTicket, price));
+    return new PurchaseTicketResponse(MoneyUtils.toCents(user.getWalletBalance()),
+            PurchasedTicketResponse.from(savedTicket), WalletTransactionResponse.from(savedTx));
+}
+\end{lstlisting}
+\end{minipage}
+\medskip
+
+\paragraph{Komunikacja frontendu z~API i~routing ról.}
+Po stronie klienta wszystkie żądania uwierzytelniane przechodzą przez współdzieloną funkcję \code{requestJson} w~module \code{frontend/src/api/account.ts} z~opcją \code{credentials: "include"}, co wymusza dołączanie ciasteczka \code{TRANSIT\_SESSION} oraz jednolitą obsługę błędów HTTP (\code{ApiError}). Po odtworzeniu sesji w~\code{AccountProvider} (\code{GET /api/account}) komponent \code{App.tsx} renderuje widok odpowiadający polu \code{role} (\code{AdminPanel}, \code{InspectorPanel} lub \code{DeskFrame} pasażera):
+
+\medskip
+\noindent\begin{minipage}{\textwidth}
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize, breaklines=true, columns=fullflexible, frame=single, rulecolor=\color{black!25}, backgroundcolor=\color{ucSysBg}, xleftmargin=4pt, xrightmargin=4pt]
+export async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(url, {
+    credentials: "include",
+    ...init,
+    headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
+  })
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}))
+    throw new ApiError(response.status, data.message ?? `Blad (${response.status})`)
+  }
+  return response.status === 204 ? (undefined as T) : response.json()
+}
+\end{lstlisting}
+\end{minipage}
+\medskip
+
+
+\subsubsection{Baza danych i~migracje}
+
+Schemat bazy danych zarządzany jest przez Flyway z~opcją \code{spring.flyway.enabled=true}, natomiast Hibernate pracuje wyłącznie w~trybie walidacji z~opcjami \code{ddl-auto=validate} oraz \code{open-in-view=false} w~sekcji \code{spring.jpa}, co zapobiega niekontrolowanym zmianom struktury bazy przy starcie aplikacji. W~katalogu migracji \code{Backend/\allowbreak src/\allowbreak main/\allowbreak resources/\allowbreak db/\allowbreak migration/} znajdują się cztery pliki SQL.
+\begin{itemize}\setlength\itemsep{0.1em}
+    \item \textbf{\code{V1\_\_init.sql}.} Pełny schemat relacyjny opisany w~rozdziale~2, obejmujący tabele rozkładowe GTFS, telemetrię pojazdów, konta, bilety, portfel, kontrole, mandaty i~personalizację.
+    \item \textbf{\code{V2\_\_stop\_groups.sql}.} Widok \code{stop\_groups} scalający słupki o~tych samych współrzędnych oraz indeks \code{idx\_stops\_lat\_lon}.
+    \item \textbf{\code{V3\_\_active\_vehicle\_direction.sql}.} Rozszerzenie tabeli \code{active\_vehicles} o~kolumny \code{direction\_id} i~\code{headsign}.
+    \item \textbf{\code{V4\_\_passenger\_panel.sql}.} Tabela \code{user\_sessions} do przechowywania sesji cookie oraz inicjalizacja domyślnych pięciu taryf w~tabeli \code{ticket\_types}.
+\end{itemize}
+
+\subsubsection{Testy i~weryfikacja jakości kodu}
+
+Zestaw testów backendu opiera się na JUnit~5 i~Mockito oraz obejmuje 43 testy automatyczne w~jedenastu klasach.
+\begin{itemize}\setlength\itemsep{0.1em}
+    \item \textbf{\code{RouteDirectionMatcherTest}, 8~testów.} Geometria rzutowania pozycji i~wyznaczania kierunku jazdy.
+    \item \textbf{\code{TransitQueryServiceTest}, 8~testów.} Paginacja kursorowa odjazdów, kursy nocne i~scalanie słupków.
+    \item \textbf{\code{PassengerAccountServiceTest}, 5~testów.} Doładowanie portfela, zakup i~kasowanie biletu, niewystarczające saldo oraz opłacanie mandatu.
+    \item \textbf{\code{VehiclePositionServiceTest}, 4~testy.} Odświeżanie aktywnych pojazdów, zapis historii i~retencja.
+    \item \textbf{\code{AuthAndSessionTest}, 4~testy.} Rejestracja, hashowanie BCrypt, logowanie oraz cykl życia ciasteczka sesji \code{TRANSIT\_SESSION}.
+    \item \textbf{\code{InspectorServiceTest}, 4~testy.} Weryfikacja ważności biletów oraz wystawianie mandatów z~kontroli i~bez biletu.
+    \item \textbf{\code{AdminServiceTest}, 3~testy.} Tworzenie konta kontrolera, zmiana ról użytkowników oraz zarządzanie cennikiem biletów.
+    \item \textbf{\code{ZipCsvGtfsFeedParserTest}, 2~testy.} Parsowanie archiwum GTFS i~dobór dominującego kształtu trasy.
+    \item \textbf{\code{HttpMpkVehicleClientTest}, 2~testy.} Komunikacja z~API MPK i~parsowanie odpowiedzi.
+    \item \textbf{\code{GtfsImportServiceTest}, 1~test.} Logika importu i~rejestrowania jego wyniku.
+    \item \textbf{\code{TransitApplicationTests}, 2~testy.} Uruchomienie pełnego kontekstu Spring z~bazą pod adresem \code{localhost:5432}, weryfikujące migracje Flyway V1--V4 oraz walidację schematu Hibernate.
+\end{itemize}
+
+\paragraph{Polecenia weryfikacyjne i~kontrola jakości kodu.}
+Każdą zmianę w~repozytorium można zweryfikować zestawem czterech powtarzalnych poleceń:
+\begin{itemize}\setlength\itemsep{0.15em}
+    \item \textbf{Testy backendu (\code{cd Backend \&\& ./mvnw test}):} uruchamia wszystkie 43 testy jednostkowe i~integracyjne, w~tym weryfikację migracji Flyway V1--V4 i~zgodności encji JPA z~PostgreSQL.
+    \item \textbf{Kontrola typów frontendu (\code{cd frontend \&\& npm run typecheck}):} sprawdza statycznie zgodność typów TypeScript (\code{tsc --noEmit}) w~całym kodzie bez budowania paczki.
+    \item \textbf{Analiza statyczna frontendu (\code{cd frontend \&\& npm run lint}):} uruchamia ESLint w~celu wykrycia potencjalnych błędów w~kodzie i~nieprawidłowego użycia hooków Reacta.
+    \item \textbf{Budowa produkcyjna frontendu (\code{cd frontend \&\& npm run build}):} weryfikuje typy i~buduje zminifikowaną paczkę produkcyjną Vite (~148~kB JS i~~13~kB CSS po gzip).
+\end{itemize}
+
+\paragraph{Audyt jakości i~wydajności frontendu (Google Lighthouse).}
+Jakość warstwy prezentacji zweryfikowano audytem \textbf{Google Lighthouse} w~przeglądarce Google Chrome (profil \textit{desktop}) wykonanym dla zalogowanego widoku \textit{Pulpit} aplikacji uruchomionej w~kontenerach Docker pod adresem \code{http://localhost/}. Wyniki audytu w~czterech kategoriach przedstawiono w~tabeli~\ref{tab:lighthouse} oraz na zrzucie ekranu na rys.~\ref{fig:lighthouse}.
+
+\begin{table}[H]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{5pt}
+\renewcommand{\arraystretch}{1.15}
+\caption{Wyniki audytu Google Lighthouse dla zalogowanego widoku aplikacji (\texttt{http://localhost/}, profil desktop).}
+\label{tab:lighthouse}
+\begin{tabular}{@{} >{\raggedright\arraybackslash}p{3.4cm} c >{\raggedright\arraybackslash}p{9.2cm} @{}}
+\toprule
+\textbf{Kategoria Lighthouse} & \textbf{Wynik} & \textbf{Szczegóły i~obserwacje} \\
+\midrule
+Performance & \textbf{97 / 100} & Bardzo szybkie ładowanie paczki produkcyjnej Vite oraz stabilny układ widoku Pulpitu wraz z~tablicą odjazdów. \\
+Accessibility & \textbf{100 / 100} & Poprawne powiązania \texttt{<label>} z~polami formularzy, role \texttt{status}/\texttt{alert}, atrybuty \texttt{aria-*} oraz kontrast tekstu. \\
+Best Practices & \textbf{100 / 100} & Brak błędów w~konsoli przeglądarki, poprawne nagłówki odpowiedzi oraz bezpieczna obsługa sesji i~zasobów. \\
+SEO & \textbf{82 / 100} & Brak znacznika \texttt{meta description} oraz pliku \texttt{robots.txt} -- akceptowalne dla aplikacji portalowej wymagającej logowania. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+{\fboxsep=0pt\fboxrule=0.4pt\fcolorbox{black!25}{white}{%
+    \includegraphics[width=\dimexpr 0.72\textwidth - 0.8pt\relax]{img/lighthouse_result.png}%
+}}
+\caption{Wynik audytu Google Lighthouse w~przeglądarce Chrome dla widoku \textit{Pulpit} (\texttt{http://localhost/}).}
+\label{fig:lighthouse}
+\end{figure}

@@ -1,0 +1,311 @@
+\usetikzlibrary{shapes.geometric}
+
+% Kolory statusow realizacji (stonowane pastele, czytelne rowniez w skali szarosci)
+\definecolor{ucDoneFill}{RGB}{222,242,226}
+\definecolor{ucDoneBorder}{RGB}{39,115,54}
+\definecolor{ucDoneText}{RGB}{24,78,35}
+
+\definecolor{ucProtoFill}{RGB}{255,244,209}
+\definecolor{ucProtoBorder}{RGB}{176,120,16}
+\definecolor{ucProtoText}{RGB}{128,84,8}
+
+\definecolor{ucNextFill}{RGB}{252,228,228}
+\definecolor{ucNextBorder}{RGB}{178,34,34}
+\definecolor{ucNextText}{RGB}{138,24,24}
+
+\definecolor{ucSysBg}{RGB}{249,250,252}
+\definecolor{ucSysBorder}{RGB}{75,85,99}
+\definecolor{ucLine}{RGB}{55,65,81}
+
+% Status realizacji w tabeli zapisany zwyklym tekstem
+\newcommand{\statusDone}{Zrealizowane}
+\newcommand{\statusProto}{Prototyp UI}
+\newcommand{\statusNext}{Next steps}
+
+% Pomocnicze makro rysujace aktora UML ("ludzika")
+% #1 = prefiks wezlow, #2 = x, #3 = y, #4 = podpis
+\newcommand{\drawumlactor}[4]{%
+    \draw[ucLine, line width=0.85pt, fill=white] (#2, #3+0.38) circle (0.14cm);
+    \draw[ucLine, line width=0.85pt] (#2, #3+0.24) -- (#2, #3-0.17);
+    \draw[ucLine, line width=0.85pt] (#2-0.25, #3+0.11) -- (#2+0.25, #3+0.11);
+    \draw[ucLine, line width=0.85pt] (#2, #3-0.17) -- (#2-0.20, #3-0.50);
+    \draw[ucLine, line width=0.85pt] (#2, #3-0.17) -- (#2+0.20, #3-0.50);
+    \coordinate (#1-left) at (#2-0.36, #3+0.04);
+    \coordinate (#1-right) at (#2+0.36, #3+0.04);
+    \node[anchor=north, align=center, font=\scriptsize\bfseries, text=black, inner sep=1pt] (#1-label) at (#2, #3-0.56) {#4};
+}
+
+% Pomocnicze makro rysujace legende pod diagramem na zadanej wspolrzednej y (gorna krawedz ramki)
+\newcommand{\drawuclegend}[1]{%
+    \draw[draw=ucSysBorder!55, fill=white, rounded corners=2pt, line width=0.5pt]
+        (0.05, #1) rectangle (15.55, #1-1.10);
+    \node[font=\scriptsize\bfseries, anchor=west, text=black] at (0.28, #1-0.26)
+        {Legenda statusów realizacji według koloru wypełnienia i~stylu obramowania};
+    \node[uc done, minimum width=0.64cm, minimum height=0.34cm, inner sep=0pt] at (0.60, #1-0.74) {};
+    \node[font=\scriptsize, anchor=west, align=left, inner sep=1pt] at (1.04, #1-0.74)
+        {\textbf{Zrealizowane}};
+    \node[uc next, minimum width=0.64cm, minimum height=0.34cm, inner sep=0pt] at (6.80, #1-0.74) {};
+    \node[font=\scriptsize, anchor=west, align=left, inner sep=1pt] at (7.24, #1-0.74)
+        {\textbf{Next steps}};
+}
+
+% Wspolne style TikZ dla diagramow przypadkow uzycia
+\tikzset{
+    uc base/.style={
+        ellipse,
+        align=center,
+        font=\footnotesize,
+        text=black,
+        inner xsep=4pt,
+        inner ysep=3pt,
+        minimum height=0.84cm
+    },
+    uc multi/.style={
+        inner xsep=5pt,
+        inner ysep=4.5pt,
+        minimum height=1.24cm
+    },
+    uc done/.style={
+        uc base,
+        fill=ucDoneFill,
+        draw=ucDoneBorder,
+        line width=0.9pt,
+        solid
+    },
+    uc proto/.style={
+        uc base,
+        fill=ucProtoFill,
+        draw=ucProtoBorder,
+        line width=0.9pt,
+        dash pattern=on 4pt off 2.5pt
+    },
+    uc next/.style={
+        uc base,
+        fill=ucNextFill,
+        draw=ucNextBorder,
+        line width=1.15pt,
+        dash pattern=on 1.2pt off 2pt
+    },
+    uc assoc/.style={
+        draw=ucLine,
+        line width=0.65pt
+    },
+    uc include/.style={
+        draw=ucLine,
+        line width=0.75pt,
+        dashed,
+        ->
+    }
+}
+
+\section{Realizacja projektu}
+
+Niniejszy rozdział przedstawia aktualny stan realizacji platformy obsługi pasażera z~czterech uzupełniających się perspektyw, obejmujących przypadki użycia, użytkownika końcowego, programistę oraz wdrożeniowca. Omówiono w~nim funkcje działające w~pełnym przepływie z~bazą danych PostgreSQL oraz zadania zaplanowane do wdrożenia w~kolejnych etapach. Rozdział zamyka podsumowanie zestawiające osiągnięte rezultaty z~pierwotnymi założeniami projektu.
+
+\subsection{Diagram przypadków użycia}
+
+W~systemie zidentyfikowano cztery grupy aktorów głównych oraz dwa zewnętrzne systemy pełniące rolę aktorów drugorzędnych.
+\begin{itemize}\setlength\itemsep{0.1em}
+    \item \textbf{Pasażer.} Użytkownik końcowy korzystający z~mapy sieci komunikacyjnej, wyszukiwarki przystanków, tablic odjazdów, śledzenia pojazdów na żywo, personalizacji obejmującej ulubione przystanki i~historię wyszukiwań oraz funkcji portfela, biletów i~opłacania mandatów.
+    \item \textbf{Kontroler biletów.} Pracownik weryfikujący ważność kodów biletowych oraz rejestrujący w~systemie nałożone mandaty.
+    \item \textbf{Administrator taryf.} Użytkownik zarządzający ofertą biletową, w~tym cenami i~czasami ważności, przeglądający statystyki sprzedaży i~kontroli oraz uruchamiający ręczną aktualizację rozkładu jazdy.
+    \item \textbf{System -- moduł ingestu.} Komponent uruchamiany automatycznie przy starcie aplikacji oraz cyklicznie według harmonogramu zegarowego, odpowiedzialny za pobieranie rozkładów GTFS i~bieżących pozycji pojazdów oraz ich zapisywanie w~bazie danych.
+    \item \textbf{Systemy zewnętrzne jako aktorzy drugorzędni.} Publiczne API pozycji pojazdów MPK Wrocław pod adresem \texttt{mpk.wroc.pl/bus\_position}, dostarczające bieżące współrzędne autobusów i~tramwajów, oraz portal OpenData Wrocław udostępniający archiwum rozkładów jazdy w~formacie GTFS.
+\end{itemize}
+
+Ze względu na liczbę 23 przypadków użycia oraz wymóg zachowania pełnej czytelności na stronie formatu A4 diagram UML podzielono na dwa rysunki. Rysunek~\ref{fig:przypadki-uzycia} obejmuje moduł pasażera wraz z~powiązanym mechanizmem uwierzytelniania, natomiast rysunek~\ref{fig:przypadki-uzycia-system} przedstawia moduły kontrolera biletów, administratora taryf i~modułu ingestu. Status realizacji każdego przypadku oznaczono kolorem wypełnienia elipsy oraz dodatkowo rodzajem obramowania, co zapewnia rozróżnialność również po wydruku w~odcieniach szarości. Zielone tło i~linia ciągła oznaczają funkcję zrealizowaną end-to-end, natomiast czerwone tło i~linia kropkowana -- funkcje planowane, określone jako \textit{next steps}.
+
+\clearpage
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[x=1cm, y=1cm]
+    % Granica systemu
+    \draw[draw=ucSysBorder, fill=ucSysBg, line width=0.9pt, rounded corners=3pt]
+        (2.30, 0.80) rectangle (15.55, -19.05);
+    \node[font=\small\bfseries, text=black] at (8.92, 0.38)
+        {Portal pasażerski -- moduł pasażera};
+
+    % Wiersz 1: UC1 oraz powiazany UC23 (relacja <<include>>)
+    \node[uc done, uc multi, anchor=west, minimum width=3.2cm] (uc1) at (3.15, -1.00)
+        {UC1 Logowanie\\i~rejestracja};
+    \node[uc done, uc multi, inner ysep=5pt, anchor=west, minimum width=5.0cm] (uc23) at (8.55, -1.00)
+        {UC23 Uwierzytelnianie\\i~autoryzacja ról pasażera,\\kontrolera i~administratora};
+    \draw[uc include] (uc1.east) -- node[above, font=\scriptsize, inner sep=2pt] {\guillemotleft include\guillemotright} (uc23.west);
+
+    % Wiersze 2-14: UC2-UC14 (lewe krawedzie wyrownane, brak przeciec linii)
+    \node[uc done, uc multi, anchor=west, minimum width=9.0cm] (uc2) at (3.15, -2.85)
+        {UC2 Przeglądanie mapy sieci,\\przystanków i~tras linii};
+    \node[uc done, anchor=west, minimum width=9.0cm] (uc3) at (3.15, -4.18)
+        {UC3 Wyszukanie przystanku};
+    \node[uc done, uc multi, anchor=west, minimum width=9.0cm] (uc4) at (3.15, -5.55)
+        {UC4 Przeglądanie odjazdów z~przystanku,\\przewijanie do 7 dni wstecz i~w~przód};
+    \node[uc done, uc multi, anchor=west, minimum width=9.0cm] (uc5) at (3.15, -7.15)
+        {UC5 Podgląd przebiegu kursu,\\kolejne przystanki i~godziny};
+    \node[uc done, anchor=west, minimum width=9.0cm] (uc6) at (3.15, -8.48)
+        {UC6 Wybór linii i~kierunku jazdy};
+    \node[uc done, uc multi, anchor=west, minimum width=9.0cm] (uc7) at (3.15, -9.85)
+        {UC7 Śledzenie pojazdów na żywo wraz\\z~kierunkiem jazdy i~przystankiem końcowym};
+    \node[uc done, anchor=west, minimum width=9.0cm] (uc8) at (3.15, -11.18)
+        {UC8 Zarządzanie ulubionymi przystankami};
+    \node[uc next, anchor=west, minimum width=9.0cm] (uc9) at (3.15, -12.26)
+        {UC9 Historia wyszukiwań};
+    \node[uc done, anchor=west, minimum width=9.0cm] (uc10) at (3.15, -13.34)
+        {UC10 Doładowanie portfela};
+    \node[uc done, anchor=west, minimum width=9.0cm] (uc11) at (3.15, -14.42)
+        {UC11 Zakup biletu};
+    \node[uc done, anchor=west, minimum width=9.0cm] (uc12) at (3.15, -15.50)
+        {UC12 Skasowanie biletu};
+    \node[uc done, anchor=west, minimum width=9.0cm] (uc13) at (3.15, -16.58)
+        {UC13 Opłacenie mandatu};
+    \node[uc next, uc multi, anchor=west, minimum width=9.0cm] (uc14) at (3.15, -18.00)
+        {UC14 Czasy odjazdów skorygowane o~typowe\\opóźnienia z~historii pozycji pojazdów};
+
+    % Aktor glowny: Pasazer (punkt wyjscia linii odsuniety od podpisu)
+    \drawumlactor{pasazer}{0.68}{-9.30}{Pasażer}
+    \coordinate (pasazer-fan) at (1.28, -9.26);
+    \draw[uc assoc] (pasazer-right) -- (pasazer-fan);
+
+    % Asocjacje Pasazer -> UC1..UC14
+    \foreach \i in {1,2,3,4,5,6,7,8,9,10,11,12,13,14} {
+        \draw[uc assoc] (pasazer-fan) -- (uc\i.west);
+    }
+
+    % Legenda pod diagramem
+    \drawuclegend{-19.45}
+\end{tikzpicture}
+\caption{Diagram przypadków użycia UML -- moduł pasażera oraz powiązany mechanizm uwierzytelniania i~autoryzacji.}
+\label{fig:przypadki-uzycia}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[x=1cm, y=1cm]
+    % Granica systemu
+    \draw[draw=ucSysBorder, fill=ucSysBg, line width=0.9pt, rounded corners=3pt]
+        (2.35, 1.05) rectangle (12.75, -13.25);
+    \node[font=\small\bfseries, text=black, align=center] at (7.55, 0.42)
+        {Portal pasażerski\\[-1pt]{\footnotesize\normalfont kontrola biletów, administracja taryf i~moduł ingestu}};
+
+    % Grupa: Kontroler biletow
+    \node[uc done, minimum width=7.2cm] (uc15) at (7.55, -0.95)
+        {UC15 Weryfikacja ważności biletu};
+    \node[uc done, minimum width=7.2cm] (uc16) at (7.55, -2.15)
+        {UC16 Wystawienie mandatu};
+
+    % Grupa: Administrator taryf
+    \node[uc done, uc multi, minimum width=7.2cm] (uc17) at (7.55, -3.80)
+        {UC17 Zarządzanie ofertą biletową\\oraz rolami kontrolerów};
+    \node[uc next, minimum width=7.2cm] (uc18) at (7.55, -5.22)
+        {UC18 Statystyki sprzedaży i~kontroli};
+    \node[uc done, uc multi, minimum width=7.2cm] (uc19) at (7.55, -6.70)
+        {UC19 Ręczne uruchomienie importu\\rozkładu GTFS przez endpoint API};
+
+    % Grupa: System (modul ingestu) -- uklad eliminujacy przeciecia z systemami zewnetrznymi
+    \node[uc done, uc multi, minimum width=7.2cm] (uc21) at (7.55, -8.55)
+        {UC21 Import rozkładu GTFS\\przy starcie aplikacji};
+    \node[uc next, uc multi, minimum width=7.2cm] (uc22) at (7.55, -10.25)
+        {UC22 Cykliczne wykrywanie zmian\\rozkładu GTFS zadaniem cron};
+    \node[uc done, uc multi, minimum width=7.2cm] (uc20) at (7.55, -11.98)
+        {UC20 Cykliczne pobieranie pozycji\\pojazdów co 15~s z~zapisem historii};
+
+    % Aktorzy glowni (lewa strona)
+    \drawumlactor{kontroler}{0.98}{-1.55}{Kontroler\\biletów}
+    \drawumlactor{admin}{0.98}{-5.22}{Administrator\\taryf}
+    \drawumlactor{system}{0.98}{-10.25}{System\\{\scriptsize\normalfont moduł ingestu}}
+
+    % Aktorzy drugorzedni (prawa strona -- systemy zewnetrzne)
+    \drawumlactor{gtfs}{14.35}{-8.55}{{\scriptsize\normalfont\guillemotleft system\guillemotright}\\Portal OpenData\\GTFS}
+    \drawumlactor{mpk}{14.35}{-11.98}{{\scriptsize\normalfont\guillemotleft system\guillemotright}\\API pozycji\\MPK Wrocław}
+
+    % Asocjacje lewa strona
+    \draw[uc assoc] (kontroler-right) -- (uc15.west);
+    \draw[uc assoc] (kontroler-right) -- (uc16.west);
+
+    \draw[uc assoc] (admin-right) -- (uc17.west);
+    \draw[uc assoc] (admin-right) -- (uc18.west);
+    \draw[uc assoc] (admin-right) -- (uc19.west);
+
+    \draw[uc assoc] (system-right) -- (uc21.west);
+    \draw[uc assoc] (system-right) -- (uc22.west);
+    \draw[uc assoc] (system-right) -- (uc20.west);
+
+    % Asocjacje prawa strona (aktorzy drugorzedni)
+    \draw[uc assoc] (uc19.east) -- (gtfs-left);
+    \draw[uc assoc] (uc21.east) -- (gtfs-left);
+    \draw[uc assoc] (uc22.east) -- (gtfs-left);
+    \draw[uc assoc] (uc20.east) -- (mpk-left);
+
+    % Legenda pod diagramem
+    \drawuclegend{-13.70}
+\end{tikzpicture}
+\caption{Diagram przypadków użycia UML -- moduły kontrolera biletów, administratora taryf oraz automatycznego modułu ingestu.}
+\label{fig:przypadki-uzycia-system}
+\end{figure}
+
+Szczegółowe zestawienie wszystkich 23 przypadków użycia wraz z~przypisanym aktorem, statusem realizacji oraz krótkim opisem przedstawiono w~tabeli~\ref{tab:przypadki-uzycia}.
+
+\clearpage
+\thispagestyle{empty}
+
+\begin{table}[H]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{0.80}
+\caption{Zestawienie przypadków użycia systemu i~ich aktualnego statusu realizacji.}
+\label{tab:przypadki-uzycia}
+\begin{tabular}{@{}l >{\raggedright\arraybackslash}p{3.50cm} >{\raggedright\arraybackslash}p{2.20cm} l@{\hspace{8pt}}>{\raggedright\arraybackslash}p{6.45cm}@{}}
+\toprule
+\textbf{ID} & \textbf{Przypadek użycia} & \textbf{Aktor} & \textbf{Status} & \textbf{Krótki opis} \\
+\midrule
+UC1  & Logowanie i~rejestracja & Pasażer & \statusDone & Rejestracja nowych kont pasażerów i~logowanie przez REST API z~hashowaniem haseł BCrypt i~sesją w~cookie \texttt{TRANSIT\_SESSION}. \\
+\specialrule{0.2pt}{0.8pt}{0.8pt}
+UC2  & Przeglądanie mapy sieci, przystanków i~tras linii & Pasażer & \statusDone & Wyświetlanie mapy Wrocławia z~przystankami i~geometrią tras linii pobieranymi z~PostgreSQL przez API. \\
+\specialrule{0.2pt}{0.8pt}{0.8pt}
+UC3  & Wyszukanie przystanku & Pasażer & \statusDone & Wyszukiwanie przystanków po nazwie oraz przegląd obsługujących je linii na podstawie danych rozkładowych z~bazy. \\
+\specialrule{0.2pt}{0.8pt}{0.8pt}
+UC4  & Przeglądanie odjazdów z~przystanku w~oknie $\pm$7 dni & Pasażer & \statusDone & Prezentacja tablicy planowych odjazdów z~przystanku z~przewijaniem horyzontu o~7 dni wstecz i~w~przód. \\
+\specialrule{0.2pt}{0.8pt}{0.8pt}
+UC5  & Podgląd przebiegu kursu & Pasażer & \statusDone & Wyświetlenie pełnej sekwencji przystanków i~godzin odjazdów dla wybranego kursu z~tabeli \texttt{stop\_times}. \\
+\specialrule{0.2pt}{0.8pt}{0.8pt}
+UC6  & Wybór linii i~kierunku jazdy & Pasażer & \statusDone & Filtrowanie przystanków, geometrii trasy i~odjazdów według konkretnej linii oraz wybranego kierunku jazdy. \\
+\specialrule{0.2pt}{0.8pt}{0.8pt}
+UC7  & Śledzenie pojazdów na żywo wraz z~kierunkiem & Pasażer & \statusDone & Prezentacja bieżących pozycji autobusów i~tramwajów z~wyznaczonym kierunkiem jazdy i~przystankiem końcowym. \\
+\specialrule{0.2pt}{0.8pt}{0.8pt}
+UC8  & Zarządzanie ulubionymi przystankami & Pasażer & \statusDone & Dodawanie i~usuwanie ulubionych przystanków zapisywane trwale w~tabeli \texttt{favorite\_stops} przez API. \\
+\specialrule{0.2pt}{0.8pt}{0.8pt}
+UC9  & Historia wyszukiwań & Pasażer & \statusNext & Zapytania są zapisywane w~tabeli \texttt{search\_history} przez API; brakuje jeszcze dedykowanego widoku historii w~UI. \\
+\specialrule{0.2pt}{0.8pt}{0.8pt}
+UC10 & Doładowanie portfela & Pasażer & \statusDone & Symulowane doładowanie salda utrwalane transakcyjnie w~\texttt{users.wallet\_balance} oraz \texttt{wallet\_transactions}. \\
+\specialrule{0.2pt}{0.8pt}{0.8pt}
+UC11 & Zakup biletu & Pasażer & \statusDone & Zakup biletu z~taryfy \texttt{ticket\_types} z~blokadą salda, generowaniem kodu \texttt{TR-...} i~zapisem w~\texttt{purchased\_tickets}. \\
+\specialrule{0.2pt}{0.8pt}{0.8pt}
+UC12 & Skasowanie biletu & Pasażer & \statusDone & Aktywacja biletu na wybranej linii z~zapisem \texttt{validated\_at}, \texttt{expires\_at} i~\texttt{validated\_route\_id} w~bazie. \\
+\specialrule{0.2pt}{0.8pt}{0.8pt}
+UC13 & Opłacenie mandatu & Pasażer & \statusDone & Opłacenie nieopłaconego mandatu z~wirtualnego portfela z~aktualizacją \texttt{penalties} i~zapisem w~\texttt{wallet\_transactions}. \\
+\specialrule{0.2pt}{0.8pt}{0.8pt}
+UC14 & Odjazdy skorygowane o~typowe opóźnienia & Pasażer & \statusNext & Planowana korekta godzin odjazdów na podstawie typowych opóźnień z~historii pozycji pojazdów. \\
+\specialrule{0.2pt}{0.8pt}{0.8pt}
+UC15 & Weryfikacja ważności biletu & Kontroler biletów & \statusDone & Sprawdzanie ważności kodu biletu w~bazie z~panelu kontrolera i~rejestracja kontroli w~tabeli \texttt{inspections}. \\
+\specialrule{0.2pt}{0.8pt}{0.8pt}
+UC16 & Wystawienie mandatu & Kontroler biletów & \statusDone & Wystawianie mandatów w~\texttt{penalties} (na konto pasażera lub dane z~dokumentu) oraz anulowanie nieopłaconych mandatów. \\
+\specialrule{0.2pt}{0.8pt}{0.8pt}
+UC17 & Zarządzanie ofertą biletową i~kontrolerami & Administrator taryf & \statusDone & Edycja cennika i~ważności w~\texttt{ticket\_types} oraz tworzenie kont i~nadawanie roli kontrolera w~panelu administratora. \\
+\specialrule{0.2pt}{0.8pt}{0.8pt}
+UC18 & Statystyki sprzedaży i~kontroli & Administrator taryf & \statusNext & Planowane raportowanie wolumenu sprzedaży biletów, przychodów oraz wyników kontroli. \\
+\specialrule{0.2pt}{0.8pt}{0.8pt}
+UC19 & Ręczne uruchomienie importu rozkładu GTFS & Administrator taryf & \statusDone & Ręczny import GTFS dostępny pod endpointem \texttt{POST /api/admin/gtfs/import} chronionym rolą \texttt{ADMIN}. \\
+\specialrule{0.2pt}{0.8pt}{0.8pt}
+UC20 & Cykliczne pobieranie pozycji pojazdów co 15~s & System / API MPK & \statusDone & Automatyczne odpytywanie endpointu MPK Wrocław co 15~s, aktualizacja aktywnych pojazdów i~zapis historii. \\
+\specialrule{0.2pt}{0.8pt}{0.8pt}
+UC21 & Import rozkładu GTFS przy starcie aplikacji & System / OpenData & \statusDone & Automatyczne pobranie i~zapisanie aktualnego rozkładu GTFS z~portalu OpenData Wrocław podczas startu backendu. \\
+\specialrule{0.2pt}{0.8pt}{0.8pt}
+UC22 & Cykliczne wykrywanie zmian GTFS zadaniem cron & System / OpenData & \statusNext & Planowane okresowe wykrywanie nowych wersji paczki GTFS zadaniem cron i~aktualizacja bazy bez restartu. \\
+\specialrule{0.2pt}{0.8pt}{0.8pt}
+UC23 & Uwierzytelnianie i~autoryzacja ról & Pasażer, kontroler, administrator przez UC1 & \statusDone & Sesyjne uwierzytelnianie oparte na cookie \texttt{HttpOnly} i~tabeli \texttt{user\_sessions} z~kontrolą ról w~Spring Security. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+W~obecnej wersji systemu w~pełni zrealizowano dziewiętnaście z~23 przypadków użycia, czyli UC1--UC8, UC10--UC13, UC15--UC17, UC19--UC21 oraz UC23. Oprócz kompletnego pionu danych transportowych (import GTFS, cykliczny zapis pozycji MPK, mapa, wyszukiwarka, tablice odjazdów i~pojazdy na żywo) wdrożono uwierzytelnianie i~autoryzację ról opartą na pliku cookie \texttt{TRANSIT\_SESSION} oraz bazodanowej tabeli \texttt{user\_sessions}, a~także podłączono wszystkie moduły pasażera (konta, ulubione przystanki, portfel, bilety i~mandaty) do PostgreSQL. Równolegle udostępniono dedykowany panel kontrolera biletów dla przypadków UC15--UC16 oraz panel administratora dla przypadku UC17, obejmujący zarządzanie cennikiem biletów i~nadawanie uprawnień kontrolera. W~zakresie \textit{next steps} pozostają cztery przypadki użycia: dodanie ekranu historii wyszukiwań w~UI dla UC9 (zapis do \texttt{search\_history} już działa), korekta odjazdów o~typowe opóźnienia w~UC14, raporty i~statystyki sprzedaży w~UC18 oraz cykliczne wykrywanie zmian rozkładu GTFS zadaniem cron w~UC22.

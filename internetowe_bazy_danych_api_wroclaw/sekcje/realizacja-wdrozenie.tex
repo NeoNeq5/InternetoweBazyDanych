@@ -1,0 +1,140 @@
+\subsection{Instrukcja wdrożenia}
+
+Aplikacja uruchamiana jest w~kontenerach Docker. Osoba wdrażająca system nie musi instalować na komputerze Javy, Node.js ani serwera bazy danych PostgreSQL. Wszystkie komponenty budowane są automatycznie wewnątrz wieloetapowych kontenerów, przy czym backend powstaje z~pliku \code{Backend/\allowbreak Dockerfile} na bazie Maven~3.9 i~JRE~21, a~frontend z~pliku \code{frontend/\allowbreak Dockerfile} na bazie Node~22 i~nginx~1.27.
+
+\subsubsection{Wymagania wstępne}
+
+Przed uruchomieniem należy upewnić się, że środowisko spełnia poniższe warunki.
+\begin{itemize}\setlength\itemsep{0.1em}
+    \item \textbf{Oprogramowanie.} Wymagany jest Docker Desktop w~systemach Windows i~macOS albo Docker Engine z~wtyczką Docker Compose~v2 w~systemie Linux oraz narzędzie Git.
+    \item \textbf{Wolne porty sieciowe.} Na hoście muszą pozostać wolne port \code{80} dla interfejsu przeglądarkowego, port \code{8080} dla bezpośredniego dostępu do API backendu oraz port \code{5432} dla bazy PostgreSQL.
+    \item \textbf{Dostęp do internetu.} Łącze jest potrzebne do pobrania obrazów bazowych Docker oraz bieżących danych komunikacyjnych, w~tym archiwum GTFS o~rozmiarze ok.~12~MB z~portalu OpenData Wrocław oraz pozycji pojazdów z~serwisu \code{mpk.wroc.pl}.
+    \item \textbf{Zasoby sprzętowe.} Kontenery wymagają co najmniej 2~GB wolnej pamięci RAM, gdyż sam backend ma przydzielony limit \code{-Xmx1024m}, oraz kilku gigabajtów wolnego miejsca na dysku na obrazy i~dane bazy.
+\end{itemize}
+
+\subsubsection{Usługi kontenerowe}
+
+Plik \code{docker-compose.yml} definiuje trzy współpracujące ze sobą kontenery zestawione w~tabeli~\ref{tab:uslugi-docker}.
+
+\begin{table}[H]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.12}
+\caption{Usługi zdefiniowane w~pliku \texttt{docker-compose.yml}.}
+\label{tab:uslugi-docker}
+\begin{tabular}{@{} >{\raggedright\arraybackslash}p{2.05cm} >{\raggedright\arraybackslash}p{3.05cm} c >{\raggedright\arraybackslash}p{9.05cm} @{}}
+\toprule
+\textbf{Usługa} & \textbf{Obraz / budowa} & \textbf{Port} & \textbf{Konfiguracja i~rola} \\
+\midrule
+\texttt{postgres-db} & \texttt{postgres:16} & 5432 & Baza \texttt{transit\_db} z~użytkownikiem \texttt{admin} i~hasłem \texttt{secret}, trwały wolumen \texttt{postgres\_data} oraz kontrola gotowości \texttt{pg\_isready} co 5~s. \\
+\texttt{backend} & \texttt{Backend/Dockerfile}, JRE~21 & 8080 & Aplikacja Spring Boot uruchamiana po uzyskaniu stanu \texttt{healthy} przez bazę. Konfiguracja przekazuje zmienne \texttt{SPRING\_DATASOURCE\_URL}, \texttt{JAVA\_TOOL\_OPTIONS=-Xmx1024m} oraz \texttt{TRANSIT\_GTFS\_IMPORT\_ON\_STARTUP=true}. \\
+\texttt{frontend} & \texttt{frontend/Dockerfile}, nginx~1.27 & 80 & Serwuje zbudowaną aplikację React SPA i~przekierowuje wszystkie żądania \texttt{/api/} do kontenera \texttt{backend:8080}. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{Uruchomienie projektu lokalnie krok po kroku}
+
+\begin{enumerate}\setlength\itemsep{0.25em}
+    \item \textbf{Pobranie kodu i~wybór gałęzi.} Należy sklonować repozytorium projektu, przejść do katalogu głównego i~przełączyć się na gałąź \code{feat/implement-app}, na której znajduje się działająca aplikacja.
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize, breaklines=true, columns=fullflexible, frame=single, rulecolor=\color{black!25}, backgroundcolor=\color{ucSysBg}, xleftmargin=4pt, xrightmargin=4pt]
+git clone <adres-repozytorium> InternetoweBazyDanych
+cd InternetoweBazyDanych
+git checkout feat/implement-app
+\end{lstlisting}
+
+    \item \textbf{Uruchomienie Dockera.} W~systemach Windows i~macOS należy otworzyć aplikację Docker Desktop i~poczekać na komunikat o~gotowości silnika. W~systemie Linux wystarczy upewnić się, że usługa \code{docker} jest aktywna.
+
+    \item \textbf{Zbudowanie i~start kontenerów.} W~katalogu głównym projektu należy wykonać poniższe polecenie.
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize, breaklines=true, columns=fullflexible, frame=single, rulecolor=\color{black!25}, backgroundcolor=\color{ucSysBg}, xleftmargin=4pt, xrightmargin=4pt]
+docker compose up -d --build
+\end{lstlisting}
+    Pierwsze uruchomienie trwa kilka minut ze względu na pobranie obrazów oraz zbudowanie backendu i~frontendu.
+
+    \item \textbf{Sprawdzenie stanu usług.} Działanie kontenerów weryfikuje się poleceniem \code{docker compose ps}. Wszystkie trzy usługi powinny mieć status \code{Up}, a~usługa \code{postgres-db} dodatkowo oznaczenie \code{healthy}.
+
+    \item \textbf{Oczekiwanie na import rozkładu GTFS.} Przy każdym uruchomieniu backend automatycznie pobiera i~importuje bieżący rozkład jazdy, co trwa ok.~2,5--3~minuty. Postęp można obserwować w~logach poleceniem poniżej.
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize, breaklines=true, columns=fullflexible, frame=single, rulecolor=\color{black!25}, backgroundcolor=\color{ucSysBg}, xleftmargin=4pt, xrightmargin=4pt]
+docker compose logs -f backend
+\end{lstlisting}
+    Import jest zakończony, gdy pojawi się wpis zbliżony do \code{GTFS import \#... saved 137 routes, ... stop-times}. W~trakcie importu serwer HTTP już odpowiada, jednak mapa i~tablice odjazdów mogą być jeszcze puste lub niekompletne. Wyjście z~podglądu logów następuje po naciśnięciu kombinacji \code{Ctrl+C}.
+
+    \item \textbf{Otwarcie aplikacji.} W~przeglądarce należy wpisać adres \code{http://localhost} i~zalogować się jednym z~trzech domyślnych kont startowych (każde z~hasłem \code{test1234}): \code{pasazer@test.com} (pasażer), \code{kontroler@test.com} (kontroler) lub \code{admin@test.com} (administrator), albo zarejestrować nowe konto pasażera.
+
+    \item \textbf{Szybki test działania API.} W~nowej karcie przeglądarki warto otworzyć kolejno adresy \code{http://localhost/\allowbreak api/routes}, gdzie pojawi się lista linii w~formacie JSON, oraz \code{http://localhost/\allowbreak api/vehicles}, gdzie pojazdy na żywo pojawiają się po kilkunastu sekundach od startu.
+\end{enumerate}
+
+\subsubsection{Codzienna obsługa systemu}
+
+Podstawowe czynności administracyjne wykonuje się z~katalogu głównego projektu przy użyciu poniższych poleceń.
+\begin{itemize}\setlength\itemsep{0.1em}
+    \item \textbf{Zatrzymanie aplikacji z~zachowaniem danych bazy.} Polecenie \code{docker compose down} zatrzymuje kontenery bez usuwania wolumenu.
+    \item \textbf{Zatrzymanie i~pełne wyczyszczenie bazy danych.} Polecenie \code{docker compose down -v} dodatkowo usuwa wolumen \code{postgres\_data}.
+    \item \textbf{Aktualizacja do nowej wersji kodu.} Należy wykonać \code{git pull}, a~następnie \code{docker compose up -d --build}.
+    \item \textbf{Ręczne odświeżenie rozkładu GTFS bez restartu.} Aktualizację wywołuje polecenie\\ \code{curl -X POST http://localhost:8080/api/admin/gtfs/import}.
+    \item \textbf{Dostęp do konsoli SQL bazy danych.} Połączenie z~PostgreSQL otwiera polecenie\\ \code{docker compose exec postgres-db psql -U admin -d transit\_db}.
+\end{itemize}
+
+\subsubsection{Parametry konfiguracyjne}
+
+Zachowanie modułu ingestu i~odświeżania pozycji określa plik \code{application.properties}. W~wdrożeniu kontenerowym każdą właściwość można nadpisać odpowiadającą jej zmienną środowiskową w~sekcji \code{environment} usługi \code{backend} w~pliku \code{docker-compose.yml}, co zestawiono w~tabeli~\ref{tab:konfiguracja-env}.
+
+\begin{table}[H]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\renewcommand{\arraystretch}{1.12}
+\caption{Wybrane parametry konfiguracyjne backendu nadpisywalne zmiennymi środowiskowymi.}
+\label{tab:konfiguracja-env}
+\begin{tabular}{@{} >{\raggedright\arraybackslash}p{4.30cm} >{\raggedright\arraybackslash}p{4.70cm} >{\raggedright\arraybackslash}p{1.65cm} >{\raggedright\arraybackslash}p{4.50cm} @{}}
+\toprule
+\textbf{Właściwość w~\texttt{application.properties}} & \textbf{Zmienna środowiskowa} & \textbf{Domyślnie} & \textbf{Znaczenie} \\
+\midrule
+\texttt{transit.gtfs.url} & \texttt{TRANSIT\_GTFS\_URL} & adres OpenData & Źródło indeksu archiwów GTFS Wrocław. \\
+\texttt{transit.gtfs.\allowbreak import-on-startup} & \texttt{TRANSIT\_GTFS\_IMPORT\_\allowbreak ON\_STARTUP} & \texttt{true} & Automatyczny import GTFS przy starcie backendu. \\
+\texttt{transit.vehicles.\allowbreak polling-enabled} & \texttt{TRANSIT\_VEHICLES\_\allowbreak POLLING\_ENABLED} & \texttt{true} & Włącza cykliczne pobieranie pozycji z~MPK. \\
+\texttt{transit.vehicles.\allowbreak poll-interval-ms} & \texttt{TRANSIT\_VEHICLES\_\allowbreak POLL\_INTERVAL\_MS} & \texttt{15000} & Odstęp w~milisekundach między odpytaniami MPK. \\
+\texttt{transit.vehicles.\allowbreak stale-after-seconds} & \texttt{TRANSIT\_VEHICLES\_\allowbreak STALE\_AFTER\_SECONDS} & \texttt{120} & Czas w~sekundach, po którym niewidziany pojazd znika z~mapy. \\
+\texttt{transit.vehicles.\allowbreak history-retention-minutes} & \texttt{TRANSIT\_VEHICLES\_\allowbreak HISTORY\_RETENTION\_MINUTES} & \texttt{60} & Retencja w~minutach dla zapisów w~\texttt{vehicle\_positions}. \\
+\texttt{transit.auth.\allowbreak cookie-secure} & \texttt{TRANSIT\_AUTH\_\allowbreak COOKIE\_SECURE} & \texttt{false} & Wymusza flagę \texttt{Secure} na cookie \texttt{TRANSIT\_SESSION} (włączyć pod HTTPS). \\
+\texttt{transit.admin.email}, \texttt{password} & \texttt{TRANSIT\_ADMIN\_EMAIL}, \texttt{PASSWORD} & \texttt{admin@\allowbreak test.com} & Dane konta administratora (hasło \texttt{test1234}) tworzonego przy starcie. \\
+\texttt{transit.demo.seed} & \texttt{TRANSIT\_DEMO\_SEED} & \texttt{true} & Automatyczne zakładanie kont testowych kontrolera i~pasażera przy starcie. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+
+\subsubsection{Rozwiązywanie typowych problemów}
+
+Najczęstsze trudności podczas pierwszego uruchomienia i~sposoby ich usunięcia zebrano w~tabeli~\ref{tab:problemy-wdrozenie}.
+
+\begin{table}[H]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.12}
+\caption{Typowe problemy wdrożeniowe i~zalecane działania naprawcze.}
+\label{tab:problemy-wdrozenie}
+\begin{tabular}{@{} >{\raggedright\arraybackslash}p{4.90cm} >{\raggedright\arraybackslash}p{10.25cm} @{}}
+\toprule
+\textbf{Objaw / komunikat} & \textbf{Przyczyna i~rozwiązanie} \\
+\midrule
+Błąd \texttt{bind: address already in use} na porcie 80, 8080 lub 5432 & Port jest zajęty przez inną usługę na hoście. Należy zatrzymać kolidujący program albo zmienić lewy port w~sekcji \texttt{ports} w~\texttt{docker-compose.yml}, na przykład na \texttt{"8081:80"}. \\
+Komunikat \texttt{Cannot connect to the Docker daemon} & Silnik Dockera nie jest uruchomiony. Należy otworzyć Docker Desktop w~systemach Windows i~macOS albo uruchomić usługę \texttt{docker} w~systemie Linux. \\
+Brak dostępu do internetu podczas startu backendu & Import GTFS kończy się błędem, a~aplikacja uruchamia się z~pustym rozkładem. Po przywróceniu łącza należy zrestartować backend poleceniem \texttt{docker compose restart backend} albo wywołać ręczny import \texttt{POST /api/admin/gtfs/import}. \\
+Po pobraniu zmian w~kodzie nadal działa stara wersja & Obrazy nie zostały przebudowane. Należy wykonać \texttt{docker compose up -d --build --force-recreate backend frontend}. \\
+Pusta mapa przystanków bezpośrednio po starcie & Trwa wstępny import rozkładu GTFS zajmujący ok.~2,5--3~minuty. Postęp można sprawdzić poleceniem \texttt{docker compose logs -f backend}, a~po zakończeniu odświeżyć stronę. \\
+Brak lub bardzo mała liczba pojazdów w~godzinach nocnych & Jest to zachowanie normalne, ponieważ w~nocy kursują wyłącznie wybrane linie nocne MPK Wrocław. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{Opcjonalne uruchomienie w~trybie deweloperskim}
+
+Podczas prac programistycznych z~szybkim przeładowywaniem kodu można uruchomić w~Dockerze wyłącznie bazę danych, a~backend i~frontend uruchomić lokalnie w~poniższych krokach.
+\begin{enumerate}\setlength\itemsep{0.15em}
+    \item Uruchomić samą bazę nasłuchującą pod adresem \code{localhost:5432} poleceniem\\ \code{docker compose up -d postgres-db}.
+    \item Uruchomić backend wymagający Javy~21 i~Mavena poleceniem\\ \code{cd Backend \&\& mvn spring-boot:run}.\\ Domyślna konfiguracja łączy się z~bazą pod adresem \code{localhost:5432}.
+    \item Uruchomić frontend wymagający Node~22 poleceniem\\ \code{cd frontend \&\& npm install \&\& npm run dev}.\\ Aplikacja dostępna jest pod adresem \code{http://localhost:5173}, a~serwer Vite przekierowuje żądania \code{/api} na \code{localhost:8080} zgodnie z~konfiguracją w~pliku \code{frontend/\allowbreak vite.config.ts}.
+\end{enumerate}

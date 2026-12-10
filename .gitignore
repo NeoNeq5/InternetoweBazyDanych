@@ -1,1 +1,16 @@
 .idea/
+
+# LaTeX build artifacts
+*.aux
+*.log
+*.toc
+*.out
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.lof
+*.lot
+
+# Local agent / editor folders
+.agents/
+.cursor/

@@ -1,0 +1,66 @@
+\section{Cel i uzasadnienie projektu}
+Celem projektu jest stworzenie platformy obsługi pasażera w architekturze trójwarstwowej. Warstwa prezentacji i logiki integracyjnej pobiera bieżące dane o rozkładach, trasach i pozycji pojazdów na żywo z zewnętrznego API Wrocławskiego
+
+Charakterystycznym elementem projektu jest trwałe gromadzenie w bazie danych lokalizacji pojazdów pobieranych z publicznych API miasta Wrocław. Powstaje w ten sposób historia ruchu pojazdów, której nie udostępnia samo API miejskie. Pozwala ona m.in. wyznaczać typowe opóźnienia konkretnej linii w zależności od pory dnia i na tej podstawie korygować prezentowane pasażerowi czasy odjazdów. Jednocześnie ta sama baza obsługuje dane transakcyjne (konta, saldo portfela, bilety, przejazdy, kontrole), które muszą być przechowywane trwale i spójnie.
+
+
+\subsection{Architektura trójwarstwowa}
+Dane z API miasta trafiają do systemu za pośrednictwem modułu ingestu, który regularnie zapisuje je w bazie danych. Z bazy korzysta z kolei własne API aplikacji, udostępniające dane użytkownikom końcowym.
+\begin{itemize}\setlength\itemsep{0.1em}
+    \item \textbf{Warstwa prezentacji:} interfejs użytkownika dla trzech ról (pasażer, kontroler biletów, administrator taryf), prezentujący m.in. mapę z pozycjami pojazdów, tablicę odjazdów z wybranego przystanku, portfel i listę biletów.
+    \item \textbf{Warstwa logiki aplikacji:} składa się z dwóch niezależnych części:
+    \begin{itemize}\setlength\itemsep{0.1em}
+        \item moduł ingestu, uruchamiany cyklicznie, który pobiera dane z zewnętrznych API miejskich i zapisuje je w bazie,
+        \item API aplikacji, które odczytuje dane z bazy, egzekwuje reguły biznesowe (np. sprawdzenie salda przed zakupem, jednokrotność skasowania biletu, uprawnienia ról).
+    \end{itemize}
+    \item \textbf{Warstwa danych:} relacyjna baza danych, przechowująca zarówno dane pobrane z API miasta, jak i dane biznesowe, transakcyjne oraz personalizacyjne.
+\end{itemize}
+
+
+
+\subsection{Zewnętrzne źródła danych i synchronizacja}
+Platforma korzysta z dwóch publicznie dostępnych źródeł danych o wrocławskiej komunikacji miejskiej:
+\begin{itemize}\setlength\itemsep{0.1em}
+    \item \textbf{Endpoint pozycji pojazdów MPK Wrocław} (\texttt{mpk.wroc.pl/bus\_position}): zwraca bieżące położenie autobusów i tramwajów wskazanych linii wraz z rodzajem pojazdu, numerem linii i identyfikatorem kursu. Pozycje pojazdów są w nim aktualizowane co kilkadziesiąt sekund. Endpoint nie udostępnia historii ani znacznika czasu pomiaru, dlatego moduł ingestu odpytuje go cyklicznie, co kilkanaście sekund, a każdy odczyt zapisuje w bazie wraz z czasem pobrania.
+    \item \textbf{Rozkład jazdy w formacie GTFS} (portal OpenData Wrocław): dostarcza słownik przystanków (identyfikator, nazwa, położenie geograficzne), listę linii oraz planowy rozkład jazdy. Dane te wykorzystywane są do wyszukiwania przystanków, wyświetlania ich na mapie, wyznaczania listy linii odpytywanych w endpoincie pozycji pojazdów oraz łączenia pozycji pojazdów z rozkładem. Zmieniają się rzadko, więc nie są pobierane przy każdym cyklu.
+\end{itemize}
+Synchronizacja rozkładu jest realizowana zadaniem cron. Co zadaną ilość czasu moduł ingestu sprawdza, czy dane GTFS uległy zmianie, i w przypadku wykrycia zmiany aktualizuje bazę danych. Dane z obu źródeł łączone są w bazie za pomocą identyfikatorów linii i kursów. 
+
+\subsection{Rola bazy danych}
+Dedykowana relacyjna baza danych jest centralnym elementem systemu i odpowiada za:
+\begin{itemize}\setlength\itemsep{0.1em}
+    \item przechowywanie wszystkich danych o pojazdach pobranych z API miasta (pozycje, linie, przystanki) wraz z ich historią, będącą podstawą analizy opóźnień,
+    \item obsługę pasażerów, biletów i przejazdów oraz kontroli biletowych i mandatów,
+    \item spójność operacji finansowych, takich jak doładowanie portfela i zakup biletu.
+    \item pełną historię zmian salda oraz zakupionych i skasowanych biletów.
+    \item trwałe powiązanie preferencji (ulubione przystanki, historia wyszukiwań) z kontem pasażera.
+\end{itemize}
+
+
+\subsection{Moduły systemu}
+\begin{itemize}\setlength\itemsep{0.1em}
+    \item \textbf{Moduł pasażera:} przeglądanie tras i odjazdów na żywo z API aplikacji (zasilanego danymi z miejskiego API), wyszukiwanie przystanków, zapisywanie ulubionych przystanków w bazie, doładowanie wirtualnego portfela, zakup oraz kasowanie biletów.
+    \item \textbf{Moduł kontrolera biletów:} panel weryfikacji ważności unikalnych kodów biletów w bazie oraz rejestrowanie nałożonych mandatów.
+    \item \textbf{Moduł administratora taryf:} zarządzanie ofertą biletową (ceny, czasy ważności) oraz wgląd w statystyki sprzedaży i kontroli.
+\end{itemize}
+
+\section{Struktura bazy danych}
+Baza danych została zrealizowana w systemie PostgreSQL.
+
+\subsection{Grupy tabel}
+\begin{itemize}\setlength\itemsep{0.1em}
+    \item \textbf{Dane transportowe (rozkład GTFS):} stops, routes, trips, stop\_times, route\_shapes, route\_stops, services, service\_dates, vehicle\_types, gtfs\_imports (rejestr pobranych wersji rozkładu) oraz widok stop\_groups (scalający słupki o tych samych współrzędnych).
+    \item \textbf{Dane transportowe (endpoint MPK):} active\_vehicles (bieżący stan aktywnych pojazdów wraz z wyznaczonym kierunkiem jazdy i pętlą docelową) oraz vehicle\_positions -- historia pozycji pojazdów z czasem pobrania.
+    \item \textbf{Konta, sesje i uprawnienia:} users (role: pasażer, kontroler, admin) oraz user\_sessions (aktywne sesje użytkowników powiązane z plikiem cookie \texttt{TRANSIT\_SESSION}).
+    \item \textbf{Finanse i bilety:} ticket\_types, purchased\_tickets, wallet\_transactions.
+    \item \textbf{Kontrola biletowa:} inspections, penalties -- rejestr kontroli i mandatów.
+    \item \textbf{Personalizacja pasażera:} favorite\_stops, search\_history.
+\end{itemize}
+
+\subsection{Diagram encji}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth,height=0.85\textheight,keepaspectratio]{img/dbdidagramv4.png}
+\caption{Diagram fizyczny bazy danych.}
+\label{fig:diagram-erd}
+\end{figure}
