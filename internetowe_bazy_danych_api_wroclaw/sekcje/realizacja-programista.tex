@@ -452,10 +452,101 @@ LIMIT :limit
 Każdy zwracany odjazd zawiera nieprzezroczysty kursor w~formacie \code{"<sekundy czasu lokalnego>:<trip\_id>"}, pozwalający stabilnie pobierać kolejne strony w~przód parametrem \code{after} oraz wstecz przez \code{before} w~oknie $\pm 7$ dni dat serwisowych z~\code{service\_dates}. Suma kolumn \code{service\_date} i~\code{departure\_time} poprawnie obsługuje kursy nocne z~czasami GTFS przekraczającymi 24:00, przypisanymi do poprzedniej doby rozkładowej. W~sytuacji gdy zaimportowana paczka GTFS nie obejmuje bieżącej daty, serwis automatycznie podstawia zastępczy rozkład z~tego samego dnia tygodnia.
 
 \paragraph{Uwierzytelnianie sesyjne w~pliku cookie i~kontrola ról.}
-Obsługę sesji realizują klasy \code{SessionCookieService} oraz filtr \code{SessionCookieAuthenticationFilter}. Hasła użytkowników są hashowane algorytmem BCrypt. Po poprawnym logowaniu lub rejestracji generowany jest losowy 32-bajtowy token, którego skrót SHA-256 zapisywany jest w~tabeli \code{user\_sessions} z~7-dniowym okresem ważności, a~surowy token trafia do przeglądarki w~nagłówku \code{Set-Cookie} jako \code{TRANSIT\_SESSION} z~flagami \code{HttpOnly}, \code{SameSite=Lax} oraz \code{Path=/}. Przy każdym żądaniu filtr odczytuje ciasteczko, weryfikuje aktywność sesji w~PostgreSQL i~wstawia do kontekstu Spring Security bieżącą rolę użytkownika (\code{ROLE\_PASSENGER}, \code{ROLE\_INSPECTOR} lub \code{ROLE\_ADMIN}). Zapis sesji w~bazie sprawia, że użytkownik pozostaje zalogowany również po restarcie backendu, a~zmiana roli przez administratora działa natychmiast.
+Obsługę sesji realizują klasy \code{SessionCookieService} oraz filtr \code{SessionCookieAuthenticationFilter}. Hasła użytkowników są hashowane algorytmem BCrypt. Po poprawnym logowaniu lub rejestracji generowany jest losowy 32-bajtowy token, którego skrót SHA-256 zapisywany jest w~tabeli \code{user\_sessions} z~7-dniowym okresem ważności, a~surowy token trafia do przeglądarki w~nagłówku \code{Set-Cookie} jako \code{TRANSIT\_SESSION} z~flagami \code{HttpOnly}, \code{SameSite=Lax} oraz \code{Path=/}. Przy każdym żądaniu filtr odczytuje ciasteczko, weryfikuje aktywność sesji w~PostgreSQL i~wstawia do kontekstu Spring Security bieżącą rolę użytkownika (\code{ROLE\_PASSENGER}, \code{ROLE\_INSPECTOR} lub \code{ROLE\_ADMIN}). Zapis sesji w~bazie sprawia, że użytkownik pozostaje zalogowany również po restarcie backendu, a~zmiana roli przez administratora działa natychmiast. Poniższy fragment klasy \code{SessionCookieService} przedstawia generowanie tokenu, jego hashowanie przed zapisem oraz budowanie ciasteczka HTTP.
+
+\medskip
+\noindent\begin{minipage}{\textwidth}
+\begin{lstlisting}[language=Java, basicstyle=\ttfamily\footnotesize, breaklines=true, columns=fullflexible, frame=single, rulecolor=\color{black!25}, backgroundcolor=\color{ucSysBg}, xleftmargin=4pt, xrightmargin=4pt]
+@Transactional
+public ResponseCookie createSessionCookie(User user) {
+    byte[] bytes = new byte[32];
+    secureRandom.nextBytes(bytes);
+    String rawToken = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+
+    Instant now = Instant.now();
+    UserSession session = new UserSession();
+    session.setTokenHash(hashToken(rawToken)); // SHA-256 hex
+    session.setUser(user);
+    session.setCreatedAt(now);
+    session.setExpiresAt(now.plus(SESSION_TTL)); // 7 dni
+    sessionRepository.save(session);
+
+    return ResponseCookie.from(COOKIE_NAME, rawToken)
+            .httpOnly(true).secure(cookieSecure)
+            .sameSite("Lax").path("/").maxAge(SESSION_TTL).build();
+}
+\end{lstlisting}
+\end{minipage}
+\medskip
+
+Kontrolę dostępu opartą na rolach egzekwuje konfiguracja \code{SecurityConfig}, rejestrująca filtr przed standardowym filtrem formularza Spring Security oraz zwracająca spójne odpowiedzi JSON ze statusami \code{401} i~\code{403}:
+
+\medskip
+\noindent\begin{minipage}{\textwidth}
+\begin{lstlisting}[language=Java, basicstyle=\ttfamily\footnotesize, breaklines=true, columns=fullflexible, frame=single, rulecolor=\color{black!25}, backgroundcolor=\color{ucSysBg}, xleftmargin=4pt, xrightmargin=4pt]
+.addFilterBefore(sessionCookieAuthenticationFilter,
+        UsernamePasswordAuthenticationFilter.class)
+.authorizeHttpRequests(auth -> auth
+        .requestMatchers(HttpMethod.POST, "/api/auth/login",
+                "/api/auth/register", "/api/auth/logout").permitAll()
+        .requestMatchers(HttpMethod.GET, "/api/routes/**", "/api/stops/**",
+                "/api/trips/**", "/api/vehicles/**", "/api/tickets/types").permitAll()
+        .requestMatchers("/api/inspector/**").hasRole("INSPECTOR")
+        .requestMatchers("/api/admin/**").hasRole("ADMIN")
+        .requestMatchers("/api/**").authenticated())
+\end{lstlisting}
+\end{minipage}
+\medskip
 
 \paragraph{Transakcyjność portfela, biletów i~mandatów.}
-Operacje finansowe w~serwisie \code{PassengerAccountService} (doładowanie, zakup biletu, opłata mandatu) wykonywane są w~ramach pojedynczej transakcji \code{@Transactional} z~blokadą pesymistyczną rekordu użytkownika (\code{SELECT ... FOR UPDATE} w~\code{UserRepository}), co eliminuje ryzyko podwójnego wydania środków przy równoczesnych żądaniach. Każda zmiana salda generuje odpowiadający wpis w~\code{wallet\_transactions}, a~kupiony bilet zapamiętuje cenę w~kolumnie \code{price\_paid}, uniezależniając historyczne zakupy od późniejszych zmian w~\code{ticket\_types}.
+Operacje finansowe w~serwisie \code{PassengerAccountService} (doładowanie, zakup biletu, opłata mandatu) wykonywane są w~ramach pojedynczej transakcji \code{@Transactional} z~blokadą pesymistyczną rekordu użytkownika (\code{SELECT ... FOR UPDATE} w~\code{UserRepository}), co eliminuje ryzyko podwójnego wydania środków przy równoczesnych żądaniach. Każda zmiana salda generuje odpowiadający wpis w~\code{wallet\_transactions}, a~kupiony bilet zapamiętuje cenę w~kolumnie \code{price\_paid}, uniezależniając historyczne zakupy od późniejszych zmian w~\code{ticket\_types}. Fragment logiki zakupu biletu w~\code{PassengerAccountService}:
+
+\medskip
+\noindent\begin{minipage}{\textwidth}
+\begin{lstlisting}[language=Java, basicstyle=\ttfamily\footnotesize, breaklines=true, columns=fullflexible, frame=single, rulecolor=\color{black!25}, backgroundcolor=\color{ucSysBg}, xleftmargin=4pt, xrightmargin=4pt]
+@Transactional
+public PurchaseTicketResponse purchaseTicket(Long userId, Long ticketTypeId) {
+    User user = userRepository.findByIdForUpdate(userId)
+            .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "..."));
+    TicketType ticketType = ticketTypeRepository.findById(ticketTypeId)
+            .filter(TicketType::isActive)
+            .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "..."));
+
+    BigDecimal price = ticketType.getPrice();
+    if (user.getWalletBalance().compareTo(price) < 0) {
+        throw new ApiException(HttpStatus.BAD_REQUEST, "Niewystarczajace srodki");
+    }
+    user.setWalletBalance(user.getWalletBalance().subtract(price));
+    PurchasedTicket savedTicket = purchasedTicketRepository.save(buildTicket(user, ticketType));
+    WalletTransaction savedTx = walletTransactionRepository.save(buildTx(user, savedTicket, price));
+    return new PurchaseTicketResponse(MoneyUtils.toCents(user.getWalletBalance()),
+            PurchasedTicketResponse.from(savedTicket), WalletTransactionResponse.from(savedTx));
+}
+\end{lstlisting}
+\end{minipage}
+\medskip
+
+\paragraph{Komunikacja frontendu z~API i~routing ról.}
+Po stronie klienta wszystkie żądania uwierzytelniane przechodzą przez współdzieloną funkcję \code{requestJson} w~module \code{frontend/src/api/account.ts} z~opcją \code{credentials: "include"}, co wymusza dołączanie ciasteczka \code{TRANSIT\_SESSION} oraz jednolitą obsługę błędów HTTP (\code{ApiError}). Po odtworzeniu sesji w~\code{AccountProvider} (\code{GET /api/account}) komponent \code{App.tsx} renderuje widok odpowiadający polu \code{role} (\code{AdminPanel}, \code{InspectorPanel} lub \code{DeskFrame} pasażera):
+
+\medskip
+\noindent\begin{minipage}{\textwidth}
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize, breaklines=true, columns=fullflexible, frame=single, rulecolor=\color{black!25}, backgroundcolor=\color{ucSysBg}, xleftmargin=4pt, xrightmargin=4pt]
+export async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(url, {
+    credentials: "include",
+    ...init,
+    headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
+  })
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}))
+    throw new ApiError(response.status, data.message ?? `Blad (${response.status})`)
+  }
+  return response.status === 204 ? (undefined as T) : response.json()
+}
+\end{lstlisting}
+\end{minipage}
+\medskip
 
 
 \subsubsection{Baza danych i~migracje}
@@ -485,9 +576,33 @@ Zestaw testów backendu opiera się na JUnit~5 i~Mockito oraz obejmuje 43 testy 
     \item \textbf{\code{TransitApplicationTests}, 2~testy.} Uruchomienie pełnego kontekstu Spring z~bazą pod adresem \code{localhost:5432}, weryfikujące migracje Flyway V1--V4 oraz walidację schematu Hibernate.
 \end{itemize}
 
-Podstawowe polecenia weryfikacyjne dla programisty obejmują poniższe wywołania.
-\begin{itemize}\setlength\itemsep{0.1em}
-    \item \textbf{Testy backendu.} \code{cd Backend \&\& mvn test}
-    \item \textbf{Kontrola typów frontendu.} \code{cd frontend \&\& npm run typecheck}
-    \item \textbf{Analiza statyczna frontendu.} \code{cd frontend \&\& npm run lint}
+\paragraph{Polecenia weryfikacyjne i~kontrola jakości kodu.}
+Każdą zmianę w~repozytorium można zweryfikować zestawem czterech powtarzalnych poleceń obejmujących warstwę backendu, statyczną kontrolę typów, analizę jakości kodu oraz budowę paczki produkcyjnej frontendu:
+\begin{itemize}\setlength\itemsep{0.2em}
+    \item \textbf{Testy backendu:} \code{cd Backend \&\& ./mvnw test} (lub \code{mvn test}). Uruchamia plugin Maven Surefire z~silnikiem JUnit~5 i~Mockito, wykonując wszystkie 43 testy jednostkowe i~integracyjne. Test \code{TransitApplicationTests} podnosi pełny kontekst Spring Boot, stosuje migracje Flyway V1--V4 na bazie PostgreSQL i~weryfikuje zgodność encji JPA z~rzeczywistym schematem bazy (\code{ddl-auto=validate}).
+    \item \textbf{Kontrola typów frontendu:} \code{cd frontend \&\& npm run typecheck}. Wywołuje kompilator TypeScript (\code{tsc --noEmit}) w~trybie ścisłym (\code{strict}), sprawdzając poprawność kontraktów DTO między klientami API (\code{src/api/}) a~komponentami i~kontekstami React bez generowania plików wyjściowych.
+    \item \textbf{Analiza statyczna frontendu:} \code{cd frontend \&\& npm run lint}. Uruchamia narzędzie ESLint z~zestawem reguł \code{typescript-eslint}, \code{eslint-plugin-react-hooks} oraz \code{eslint-plugin-react-refresh}, wykrywając nieużywane zmienne, błędne zależności hooków oraz potencjalne błędy w~cyklu życia komponentów.
+    \item \textbf{Budowa produkcyjna frontendu:} \code{cd frontend \&\& npm run build}. Wykonuje dwuetapowe sprawdzenie typów (\code{tsc -b}) i~kompilację paczki produkcyjnej w~narzędziu Vite (minifikacja JS/CSS, podział zasobów, weryfikacja brakujących importów). Paczka wynikowa ma rozmiar ok.~493~kB JS (~148~kB po kompresji gzip) oraz ~47~kB CSS (~13~kB gzip).
 \end{itemize}
+
+\paragraph{Audyt jakości i~wydajności frontendu (Google Lighthouse).}
+Jakość warstwy prezentacji zweryfikowano automatycznym audytem \textbf{Google Lighthouse} (tryb \textit{desktop}, polecenie \code{npx lighthouse http://localhost --preset=desktop}) wykonanym na zbudowanej aplikacji uruchomionej w~kontenerach Docker. Narzędzie ocenia stronę w~skali 0--100 w~czterech kategoriach: \textit{Performance}, \textit{Accessibility}, \textit{Best Practices} oraz \textit{SEO}. Uzyskane wyniki wraz z~metrykami \textit{Core Web Vitals} zestawiono w~tabeli~\ref{tab:lighthouse}.
+
+\begin{table}[H]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{5pt}
+\renewcommand{\arraystretch}{1.15}
+\caption{Wyniki audytu Google Lighthouse dla zbudowanej aplikacji (\texttt{http://localhost}, profil desktop).}
+\label{tab:lighthouse}
+\begin{tabular}{@{} >{\raggedright\arraybackslash}p{3.4cm} c >{\raggedright\arraybackslash}p{9.2cm} @{}}
+\toprule
+\textbf{Kategoria Lighthouse} & \textbf{Wynik} & \textbf{Szczegóły i~obserwacje} \\
+\midrule
+Performance & \textbf{99 / 100} & FCP: 0,7~s, LCP: 0,8~s, TBT: 0~ms, CLS: 0, Speed Index: 0,7~s -- bardzo szybkie ładowanie paczki Vite bez przesunięć układu. \\
+Accessibility & \textbf{100 / 100} & Poprawne powiązania \texttt{<label>} z~polami formularzy, role \texttt{status}/\texttt{alert}, atrybuty \texttt{aria-*} oraz kontrast tekstu. \\
+Best Practices & \textbf{96 / 100} & Jedyne zastrzeżenie dotyczy wpisu w~konsoli dla oczekiwanego statusu \texttt{401} z~\texttt{GET /api/account} przy sprawdzaniu sesji gościa. \\
+SEO & \textbf{82 / 100} & Brak znacznika \texttt{meta description} oraz pliku \texttt{robots.txt} -- akceptowalne dla aplikacji portalowej wymagającej logowania. \\
+\bottomrule
+\end{tabular}
+\end{table}
