@@ -51,7 +51,7 @@ Baza danych została zrealizowana w systemie PostgreSQL.
 \begin{itemize}\setlength\itemsep{0.1em}
     \item \textbf{Dane transportowe (rozkład GTFS):} stops, routes, trips, stop\_times, route\_shapes, route\_stops, services, service\_dates, vehicle\_types, gtfs\_imports (rejestr pobranych wersji rozkładu) oraz widok stop\_groups (scalający słupki o tych samych współrzędnych).
     \item \textbf{Dane transportowe (endpoint MPK):} active\_vehicles (bieżący stan aktywnych pojazdów wraz z wyznaczonym kierunkiem jazdy i pętlą docelową) oraz vehicle\_positions -- historia pozycji pojazdów z czasem pobrania.
-    \item \textbf{Konta, sesje i uprawnienia:} users (role: pasażer, kontroler, admin) oraz user\_sessions (aktywne sesje użytkowników powiązane z plikiem cookie \texttt{TRANSIT\_SESSION}).
+    \item \textbf{Konta, sesje i uprawnienia:} users (role: pasażer, kontroler, admin) oraz user\_sessions (aktywne sesje powiązane z ciasteczkiem \texttt{TRANSIT\_SESSION}).
     \item \textbf{Finanse i bilety:} ticket\_types, purchased\_tickets, wallet\_transactions.
     \item \textbf{Kontrola biletowa:} inspections, penalties -- rejestr kontroli i mandatów.
     \item \textbf{Personalizacja pasażera:} favorite\_stops, search\_history.

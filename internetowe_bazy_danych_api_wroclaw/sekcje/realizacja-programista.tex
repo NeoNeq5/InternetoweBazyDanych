@@ -254,7 +254,7 @@ Kod źródłowy zorganizowano w~dwóch głównych katalogach \code{Backend/} ora
 
 Podział katalogów w~backendzie odzwierciedla granice dziedzinowe, natomiast po stronie frontendu rozdziela komunikację sieciową, komponenty interfejsu oraz lokalny stan aplikacji.
 \begin{itemize}\setlength\itemsep{0.1em}
-    \item \textbf{\code{config/}} Konfiguracja Spring Security, globalna obsługa błędów API (\code{ApiExceptionHandler}), właściwości aplikacji oraz klienta HTTP (\code{SecurityConfig}, \code{RestClientConfig}).
+    \item \textbf{\code{config/}} Konfiguracja Spring Security (\code{SecurityConfig}), obsługa błędów API (\code{ApiExceptionHandler}), właściwości aplikacji oraz konfiguracja klienta HTTP (\code{RestClientConfig}).
     \item \textbf{\code{transit/entity/}} Encje JPA danych transportowych, obejmujące m.in. \code{Stop}, \code{Route}, \code{Trip}, \code{StopTime} oraz \code{ActiveVehicle}.
     \item \textbf{\code{transit/gtfs/}} Import rozkładu GTFS, obejmujący klienta \code{HttpGtfsFeedClient}, parser ZIP \code{ZipCsvGtfsFeedParser} oraz wsadowy zapis JDBC.
     \item \textbf{\code{transit/repository/}} Repozytoria Spring Data JPA oraz natywne zapytania SQL dla rozkładów, przystanków i~pozycji pojazdów.
