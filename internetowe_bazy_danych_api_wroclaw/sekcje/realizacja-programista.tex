@@ -586,23 +586,32 @@ Każdą zmianę w~repozytorium można zweryfikować zestawem czterech powtarzaln
 \end{itemize}
 
 \paragraph{Audyt jakości i~wydajności frontendu (Google Lighthouse).}
-Jakość warstwy prezentacji zweryfikowano automatycznym audytem \textbf{Google Lighthouse} (tryb \textit{desktop}, polecenie \code{npx lighthouse http://localhost --preset=desktop}) wykonanym na zbudowanej aplikacji uruchomionej w~kontenerach Docker. Narzędzie ocenia stronę w~skali 0--100 w~czterech kategoriach: \textit{Performance}, \textit{Accessibility}, \textit{Best Practices} oraz \textit{SEO}. Uzyskane wyniki wraz z~metrykami \textit{Core Web Vitals} zestawiono w~tabeli~\ref{tab:lighthouse}.
+Jakość warstwy prezentacji zweryfikowano audytem \textbf{Google Lighthouse} w~przeglądarce Google Chrome (profil \textit{desktop}) wykonanym dla zalogowanego widoku \textit{Pulpit} aplikacji uruchomionej w~kontenerach Docker pod adresem \code{http://localhost/}. Wyniki audytu w~czterech kategoriach przedstawiono w~tabeli~\ref{tab:lighthouse} oraz na zrzucie ekranu na rys.~\ref{fig:lighthouse}.
 
 \begin{table}[H]
 \centering
 \scriptsize
 \setlength{\tabcolsep}{5pt}
 \renewcommand{\arraystretch}{1.15}
-\caption{Wyniki audytu Google Lighthouse dla zbudowanej aplikacji (\texttt{http://localhost}, profil desktop).}
+\caption{Wyniki audytu Google Lighthouse dla zalogowanego widoku aplikacji (\texttt{http://localhost/}, profil desktop).}
 \label{tab:lighthouse}
 \begin{tabular}{@{} >{\raggedright\arraybackslash}p{3.4cm} c >{\raggedright\arraybackslash}p{9.2cm} @{}}
 \toprule
 \textbf{Kategoria Lighthouse} & \textbf{Wynik} & \textbf{Szczegóły i~obserwacje} \\
 \midrule
-Performance & \textbf{99 / 100} & FCP: 0,7~s, LCP: 0,8~s, TBT: 0~ms, CLS: 0, Speed Index: 0,7~s -- bardzo szybkie ładowanie paczki Vite bez przesunięć układu. \\
+Performance & \textbf{97 / 100} & Bardzo szybkie ładowanie paczki produkcyjnej Vite oraz stabilny układ widoku Pulpitu wraz z~tablicą odjazdów. \\
 Accessibility & \textbf{100 / 100} & Poprawne powiązania \texttt{<label>} z~polami formularzy, role \texttt{status}/\texttt{alert}, atrybuty \texttt{aria-*} oraz kontrast tekstu. \\
-Best Practices & \textbf{96 / 100} & Jedyne zastrzeżenie dotyczy wpisu w~konsoli dla oczekiwanego statusu \texttt{401} z~\texttt{GET /api/account} przy sprawdzaniu sesji gościa. \\
+Best Practices & \textbf{100 / 100} & Brak błędów w~konsoli przeglądarki, poprawne nagłówki odpowiedzi oraz bezpieczna obsługa sesji i~zasobów. \\
 SEO & \textbf{82 / 100} & Brak znacznika \texttt{meta description} oraz pliku \texttt{robots.txt} -- akceptowalne dla aplikacji portalowej wymagającej logowania. \\
 \bottomrule
 \end{tabular}
 \end{table}
+
+\begin{figure}[H]
+\centering
+{\fboxsep=0pt\fboxrule=0.4pt\fcolorbox{black!25}{white}{%
+    \includegraphics[width=\dimexpr 0.72\textwidth - 0.8pt\relax]{img/lighthouse_result.png}%
+}}
+\caption{Wynik audytu Google Lighthouse w~przeglądarce Chrome dla widoku \textit{Pulpit} (\texttt{http://localhost/}).}
+\label{fig:lighthouse}
+\end{figure}
